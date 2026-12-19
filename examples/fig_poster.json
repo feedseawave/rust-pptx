@@ -1,0 +1,353 @@
+{
+  "schema_version": "0.2.0",
+  "id": "swiss-bauhaus-poster",
+  "title": "Grid, Type & Geometry — Zürich · Shanghai 2026",
+  "locale": "zh-CN",
+  "canvas": {
+    "preset": "poster_a4",
+    "safe_margin": { "top": 24, "right": 34, "bottom": 24, "left": 34 }
+  },
+  "theme": {
+    "preset": "swiss_editorial",
+    "latin_font": "Arial",
+    "ea_font": "STZhongsong"
+  },
+  "constraints": {
+    "min_font_pt": 8.0,
+    "min_caption_font_pt": 7.5,
+    "min_title_font_pt": 24.0,
+    "min_contrast_normal": 4.5,
+    "min_contrast_large": 3.0,
+    "check_safe_margin": false,
+    "density_target_range": [12.0, 95.0]
+  },
+  "background": "#F4EFE4",
+  "pattern": {
+    "kind": "line_grid",
+    "spacing_pt": 28,
+    "width_pt": 0.35,
+    "color": "#1414130D"
+  },
+  "nodes": [
+    {
+      "id": "meta-left",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 22 },
+      "width": { "pt": 340 },
+      "height": { "pt": 15 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "MUSEUM FÜR GESTALTUNG ZÜRICH  ·  WEST BUND SHANGHAI",
+        "text_style": {
+          "font_family": "Consolas",
+          "size_pt": 8.2,
+          "weight": "bold",
+          "letter_spacing_pt": 1.3,
+          "color": "#141413"
+        }
+      }
+    },
+    {
+      "id": "meta-right",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 420, "y_pt": 22 },
+      "width": { "pt": 141 },
+      "height": { "pt": 15 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "EXHIBITION NO. 042 / 26",
+        "text_style": {
+          "font_family": "Consolas",
+          "size_pt": 8.2,
+          "align": "right",
+          "letter_spacing_pt": 0.8,
+          "color": "#5C5850"
+        }
+      }
+    },
+    {
+      "id": "rule-top",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 42 },
+      "width": { "pt": 527 },
+      "height": { "pt": 1.5 },
+      "style": { "stroke": { "color": "#141413", "width_pt": 1.2 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+    },
+
+    {
+      "id": "art-prussian-disc",
+      "z_index": 1,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 54, "y_pt": 72 },
+      "width": { "pt": 256 },
+      "height": { "pt": 256 },
+      "style": { "fill": "#173F5F" },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "ellipse" }
+    },
+    {
+      "id": "art-vermilion-wedge",
+      "z_index": 2,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 244, "y_pt": 68 },
+      "width": { "pt": 292 },
+      "height": { "pt": 292 },
+      "style": {
+        "fill": "#D9381E",
+        "custom_path": {
+          "subpaths": [
+            {
+              "fill": true,
+              "stroke": false,
+              "ops": [
+                { "op": "move_to", "x": 0.0, "y": 1.0 },
+                { "op": "line_to", "x": 0.0, "y": 0.0 },
+                { "op": "cubic_to", "c1x": 0.552, "c1y": 0.0, "c2x": 1.0, "c2y": 0.448, "x": 1.0, "y": 1.0 },
+                { "op": "close" }
+              ]
+            }
+          ]
+        }
+      },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "rect" }
+    },
+    {
+      "id": "art-paper-cutout",
+      "z_index": 3,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 144, "y_pt": 162 },
+      "width": { "pt": 152 },
+      "height": { "pt": 152 },
+      "style": { "fill": "#F4EFE4" },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "ellipse" }
+    },
+    {
+      "id": "art-ochre-circle",
+      "z_index": 4,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 176, "y_pt": 194 },
+      "width": { "pt": 88 },
+      "height": { "pt": 88 },
+      "style": { "fill": "#D49A2A" },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "ellipse" }
+    },
+    {
+      "id": "art-black-beam",
+      "z_index": 5,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 324 },
+      "width": { "pt": 392 },
+      "height": { "pt": 36 },
+      "style": { "fill": "#141413" },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "accent", "shape": "rect" }
+    },
+    {
+      "id": "art-ink-arc",
+      "z_index": 6,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 356, "y_pt": 236 },
+      "width": { "pt": 180 },
+      "height": { "pt": 180 },
+      "style": {
+        "fill": "#141413",
+        "custom_path": {
+          "subpaths": [
+            {
+              "fill": true,
+              "stroke": false,
+              "ops": [
+                { "op": "move_to", "x": 1.0, "y": 0.0 },
+                { "op": "line_to", "x": 1.0, "y": 1.0 },
+                { "op": "line_to", "x": 0.0, "y": 1.0 },
+                { "op": "cubic_to", "c1x": 0.0, "c1y": 0.448, "c2x": 0.448, "c2y": 0.0, "x": 1.0, "y": 0.0 },
+                { "op": "close" }
+              ]
+            }
+          ]
+        }
+      },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "rect" }
+    },
+    {
+      "id": "art-small-dot",
+      "z_index": 7,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 460, "y_pt": 100 },
+      "width": { "pt": 38 },
+      "height": { "pt": 38 },
+      "style": { "fill": "#141413" },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "accent", "shape": "ellipse" }
+    },
+    {
+      "id": "art-hatch-block",
+      "z_index": 4,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 360 },
+      "width": { "pt": 184 },
+      "height": { "pt": 56 },
+      "style": {
+        "stroke": { "color": "#141413", "width_pt": 0.75 },
+        "pattern": { "kind": "diagonal_hatch", "spacing_pt": 7, "width_pt": 0.65, "color": "#14141355" }
+      },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "rect" }
+    },
+    {
+      "id": "art-coord-1",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 228, "y_pt": 374 },
+      "width": { "pt": 116 },
+      "height": { "pt": 34 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "R = 146 pt  ·  Φ 1.618\nMODULAR GRID 12×18",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.6, "line_height": 1.4, "color": "#44403A" }
+      }
+    },
+
+    {
+      "id": "rule-mid",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 430 },
+      "width": { "pt": 527 },
+      "height": { "pt": 1 },
+      "style": { "stroke": { "color": "#141413", "width_pt": 0.8 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+    },
+
+    {
+      "id": "hero-title",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 32, "y_pt": 442 },
+      "width": { "pt": 530 },
+      "height": { "pt": 116 },
+      "kind": {
+        "type": "title",
+        "text": "GRID, TYPE\n& GEOMETRY",
+        "text_style": {
+          "font_family": "Arial Black",
+          "size_pt": 54.0,
+          "weight": "black",
+          "line_height": 0.96,
+          "letter_spacing_pt": -1.4,
+          "color": "#141413"
+        }
+      }
+    },
+    {
+      "id": "hero-cn-sub",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 564 },
+      "width": { "pt": 527 },
+      "height": { "pt": 30 },
+      "kind": {
+        "type": "body",
+        "role": "subtitle",
+        "runs": [
+          { "text": "瑞士网格与算法矢量排版年展  ", "font_family": "STZhongsong", "ea_font_family": "STZhongsong", "size_pt": 18.0, "color": "#141413" },
+          { "text": "—  INTERNATIONAL TYPOGRAPHIC STYLE", "font_family": "Arial", "size_pt": 10.5, "bold": true, "color": "#B52B16" }
+        ],
+        "text_style": { "line_height": 1.25 }
+      }
+    },
+
+    {
+      "id": "rule-cols",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 604 },
+      "width": { "pt": 527 },
+      "height": { "pt": 1.5 },
+      "style": { "stroke": { "color": "#141413", "width_pt": 1.5 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+    },
+
+    {
+      "id": "col-dates",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 618 },
+      "width": { "pt": 154 },
+      "height": { "pt": 172 },
+      "kind": {
+        "type": "body",
+        "role": "body",
+        "runs": [
+          { "text": "DATES & VENUES\n", "font_family": "Consolas", "size_pt": 8.0, "bold": true, "color": "#B52B16" },
+          { "text": "\n14.05 — 28.08.2026\n", "font_family": "Arial", "size_pt": 12.5, "bold": true, "color": "#141413" },
+          { "text": "\nAusstellungsstrasse 60\n8005 Zürich, Switzerland\n\n", "font_family": "Georgia", "size_pt": 9.2, "color": "#2C2A27" },
+          { "text": "09.10 — 18.12.2026\n", "font_family": "Arial", "size_pt": 11.0, "bold": true, "color": "#141413" },
+          { "text": "西岸美术馆 · 上海徐汇滨江", "font_family": "STZhongsong", "ea_font_family": "STZhongsong", "size_pt": 9.2, "color": "#2C2A27" }
+        ],
+        "text_style": { "line_height": 1.38 }
+      }
+    },
+    {
+      "id": "col-statement",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 206, "y_pt": 618 },
+      "width": { "pt": 168 },
+      "height": { "pt": 172 },
+      "kind": {
+        "type": "body",
+        "role": "body",
+        "runs": [
+          { "text": "CURATORIAL NOTE\n", "font_family": "Consolas", "size_pt": 8.0, "bold": true, "color": "#173F5F" },
+          { "text": "\nFrom Josef Müller-Brockmann's mathematical concert posters to deterministic constraint-solved vector layouts, this exhibition traces seventy years of typographic discipline.\n\n", "font_family": "Georgia", "size_pt": 8.8, "color": "#2C2A27" },
+          { "text": "从苏黎世古典网格到当代算法矢量几何，呈现七十年理性秩序与视觉张力。", "font_family": "STZhongsong", "ea_font_family": "STZhongsong", "size_pt": 8.8, "color": "#44403A" }
+        ],
+        "text_style": { "line_height": 1.44 }
+      }
+    },
+    {
+      "id": "col-program",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 392, "y_pt": 618 },
+      "width": { "pt": 169 },
+      "height": { "pt": 172 },
+      "kind": {
+        "type": "table",
+        "grid_lines": "horizontal",
+        "headers": ["PROGRAM", "ROOM"],
+        "columns": [
+          { "width": { "fr": 2.4 }, "align": "left" },
+          { "width": { "fr": 1.0 }, "align": "right" }
+        ],
+        "header_fill": "#00000000",
+        "border_color": "#141413",
+        "header_text_style": { "font_family": "Consolas", "size_pt": 8.0, "weight": "bold", "color": "#141413" },
+        "cell_text_style": { "font_family": "Arial", "size_pt": 8.6, "color": "#141413" },
+        "cell_padding": { "top": 7, "right": 2, "bottom": 7, "left": 0 },
+        "rows": [
+          ["01  Modular Grids", "Hall A"],
+          ["02  Optical Kerning", "Hall B"],
+          ["03  Bézier Systems", "Hall C"],
+          ["04  Archival Print", "Vault 2"]
+        ]
+      }
+    },
+
+    {
+      "id": "rule-bot",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 800 },
+      "width": { "pt": 527 },
+      "height": { "pt": 1 },
+      "style": { "stroke": { "color": "#141413", "width_pt": 0.75 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+    },
+    {
+      "id": "footer-left",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 808 },
+      "width": { "pt": 370 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "footnote",
+        "text": "OPEN TUE–SUN 10:00–19:00   ·   ADMISSION FREE   ·   MONOGRAPH AVAILABLE",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.6, "letter_spacing_pt": 0.6, "color": "#44403A" }
+      }
+    },
+    {
+      "id": "footer-right",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 416, "y_pt": 808 },
+      "width": { "pt": 145 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "footnote",
+        "text": "ISBN 978-3-906915-42-8",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.6, "align": "right", "color": "#44403A" }
+      }
+    }
+  ]
+}

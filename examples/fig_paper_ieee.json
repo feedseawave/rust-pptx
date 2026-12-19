@@ -1,0 +1,471 @@
+{
+  "schema_version": "0.2.0",
+  "id": "nature-moe-scaling",
+  "title": "Fig. 1 — Sparse Top-2 MoE Routing & Compute-Optimal Scaling Laws",
+  "locale": "en-US",
+  "canvas": {
+    "width_pt": 620,
+    "height_pt": 420,
+    "safe_margin": { "top": 12, "right": 14, "bottom": 12, "left": 14 }
+  },
+  "theme": {
+    "preset": "nature_academic",
+    "latin_font": "Arial",
+    "ea_font": "STZhongsong"
+  },
+  "constraints": {
+    "min_font_pt": 7.5,
+    "min_caption_font_pt": 7.0,
+    "min_title_font_pt": 9.0,
+    "min_contrast_normal": 4.5,
+    "min_contrast_large": 3.0,
+    "check_safe_margin": false,
+    "density_target_range": [10.0, 92.0]
+  },
+  "background": "#FFFFFF",
+  "nodes": [
+    {
+      "id": "lbl-a",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 14, "y_pt": 10 },
+      "width": { "pt": 16 },
+      "height": { "pt": 18 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "a",
+        "text_style": { "font_family": "Arial", "size_pt": 13, "weight": "bold", "color": "#111827" }
+      }
+    },
+    {
+      "id": "hdr-a",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 30, "y_pt": 12 },
+      "width": { "pt": 460 },
+      "height": { "pt": 15 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "Sparse Top-2 Mixture-of-Experts Layer  (E = 8 Experts, d = 4096, Active Params = 12.9B)",
+        "text_style": { "font_family": "Arial", "size_pt": 9.0, "weight": "semi_bold", "color": "#374151" }
+      }
+    },
+
+    {
+      "id": "tok-in",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 22, "y_pt": 64 },
+      "width": { "pt": 64 },
+      "height": { "pt": 38 },
+      "style": {
+        "fill": "#F8FAFC",
+        "stroke": { "color": "#334155", "width_pt": 0.9 },
+        "radius_pt": 2,
+        "padding": { "top": 4, "right": 4, "bottom": 4, "left": 4 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "Token\nx_t ∈ R^d",
+        "text_style": { "font_family": "Consolas", "size_pt": 8.0, "weight": "bold", "align": "center", "valign": "middle", "line_height": 1.25, "color": "#111827" }
+      }
+    },
+    {
+      "id": "norm",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 108, "y_pt": 64 },
+      "width": { "pt": 64 },
+      "height": { "pt": 38 },
+      "style": {
+        "fill": "#FFFFFF",
+        "stroke": { "color": "#475569", "width_pt": 0.85 },
+        "radius_pt": 2,
+        "padding": { "top": 4, "right": 4, "bottom": 4, "left": 4 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "RMSNorm",
+        "text_style": { "font_family": "Arial", "size_pt": 8.2, "weight": "semi_bold", "align": "center", "valign": "middle", "color": "#111827" }
+      }
+    },
+    {
+      "id": "router",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 196, "y_pt": 57 },
+      "width": { "pt": 104 },
+      "height": { "pt": 52 },
+      "style": {
+        "fill": "#F1F5F9",
+        "stroke": { "color": "#1B4965", "width_pt": 1.15 },
+        "radius_pt": 2,
+        "padding": { "top": 5, "right": 6, "bottom": 5, "left": 6 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "runs": [
+          { "text": "Gating Router\n", "font_family": "Arial", "size_pt": 8.3, "bold": true, "color": "#1B4965" },
+          { "text": "Softmax(Top₂(x·W))", "font_family": "Consolas", "size_pt": 7.6, "color": "#334155" }
+        ],
+        "text_style": { "align": "center", "valign": "middle", "line_height": 1.35 }
+      }
+    },
+
+    {
+      "id": "exp-1",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 354, "y_pt": 30 },
+      "width": { "pt": 98 },
+      "height": { "pt": 22 },
+      "style": {
+        "fill": "#1B4965",
+        "stroke": { "color": "#1B4965", "width_pt": 0.9 },
+        "radius_pt": 2,
+        "padding": { "top": 2, "right": 5, "bottom": 2, "left": 5 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "FFN Expert E₁  (active)",
+        "text_style": { "font_family": "Arial", "size_pt": 7.6, "weight": "bold", "align": "center", "valign": "middle", "color": "#FFFFFF" }
+      }
+    },
+    {
+      "id": "exp-2",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 354, "y_pt": 58 },
+      "width": { "pt": 98 },
+      "height": { "pt": 22 },
+      "style": {
+        "fill": "#F9FAFB",
+        "stroke": { "color": "#CBD5E1", "width_pt": 0.75, "dashed": true },
+        "radius_pt": 2,
+        "padding": { "top": 2, "right": 5, "bottom": 2, "left": 5 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "FFN Expert E₂  (idle)",
+        "text_style": { "font_family": "Arial", "size_pt": 7.5, "align": "center", "valign": "middle", "color": "#6B7280" }
+      }
+    },
+    {
+      "id": "exp-3",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 354, "y_pt": 86 },
+      "width": { "pt": 98 },
+      "height": { "pt": 22 },
+      "style": {
+        "fill": "#C83E2B",
+        "stroke": { "color": "#C83E2B", "width_pt": 0.9 },
+        "radius_pt": 2,
+        "padding": { "top": 2, "right": 5, "bottom": 2, "left": 5 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "FFN Expert E₃  (active)",
+        "text_style": { "font_family": "Arial", "size_pt": 7.6, "weight": "bold", "align": "center", "valign": "middle", "color": "#FFFFFF" }
+      }
+    },
+    {
+      "id": "exp-4",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 354, "y_pt": 114 },
+      "width": { "pt": 98 },
+      "height": { "pt": 20 },
+      "style": {
+        "fill": "#F9FAFB",
+        "stroke": { "color": "#CBD5E1", "width_pt": 0.75, "dashed": true },
+        "radius_pt": 2,
+        "padding": { "top": 2, "right": 5, "bottom": 2, "left": 5 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "Experts E₄ … E₈  (idle)",
+        "text_style": { "font_family": "Arial", "size_pt": 7.4, "align": "center", "valign": "middle", "color": "#6B7280" }
+      }
+    },
+
+    {
+      "id": "sum-node",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 486, "y_pt": 68 },
+      "width": { "pt": 30 },
+      "height": { "pt": 30 },
+      "style": {
+        "fill": "#FFFFFF",
+        "stroke": { "color": "#111827", "width_pt": 1.0 }
+      },
+      "kind": {
+        "type": "decor",
+        "role": "accent",
+        "shape": "ellipse",
+        "label": "Σ",
+        "text_style": { "font_family": "Georgia", "size_pt": 12.0, "weight": "bold", "align": "center", "valign": "middle", "color": "#111827" }
+      }
+    },
+    {
+      "id": "tok-out",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 538, "y_pt": 64 },
+      "width": { "pt": 66 },
+      "height": { "pt": 38 },
+      "style": {
+        "fill": "#F8FAFC",
+        "stroke": { "color": "#111827", "width_pt": 0.9 },
+        "radius_pt": 2,
+        "padding": { "top": 4, "right": 4, "bottom": 4, "left": 4 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "Output\ny_t + x_t",
+        "text_style": { "font_family": "Consolas", "size_pt": 8.0, "weight": "bold", "align": "center", "valign": "middle", "line_height": 1.25, "color": "#111827" }
+      }
+    },
+
+    {
+      "id": "panel-rule",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 14, "y_pt": 168 },
+      "width": { "pt": 592 },
+      "height": { "pt": 1 },
+      "style": { "stroke": { "color": "#E5E7EB", "width_pt": 0.7 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+    },
+
+    {
+      "id": "lbl-b",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 14, "y_pt": 176 },
+      "width": { "pt": 14 },
+      "height": { "pt": 18 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "b",
+        "text_style": { "font_family": "Arial", "size_pt": 13, "weight": "bold", "color": "#111827" }
+      }
+    },
+    {
+      "id": "chart-b",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 32, "y_pt": 178 },
+      "width": { "pt": 280 },
+      "height": { "pt": 176 },
+      "kind": {
+        "type": "chart_slot",
+        "title": "Compute-Optimal Scaling Curve (±1σ, n = 5)",
+        "chart_kind": "line",
+        "data_ref": "scaling_laws",
+        "data": {
+          "categories": ["1e20", "1e21", "1e22", "1e23", "1e24"],
+          "x_axis_label": "Training Compute (FLOPs)",
+          "y_axis_label": "Val Loss (nats)",
+          "smooth": true,
+          "minimal_axes": true,
+          "direct_labels": true,
+          "show_markers": false,
+          "show_legend": false,
+          "y_min": 1.5,
+          "y_max": 3.1,
+          "series": [
+            {
+              "name": "MoE-8×7B",
+              "values": [2.72, 2.31, 1.98, 1.76, 1.61],
+              "error_low": [2.64, 2.24, 1.92, 1.71, 1.56],
+              "error_high": [2.80, 2.38, 2.04, 1.81, 1.66],
+              "color": "#1B4965"
+            },
+            {
+              "name": "Dense-70B",
+              "values": [2.94, 2.55, 2.21, 1.95, 1.79],
+              "error_low": [2.87, 2.48, 2.15, 1.90, 1.74],
+              "error_high": [3.01, 2.62, 2.27, 2.00, 1.84],
+              "color": "#C83E2B",
+              "dashed": true
+            },
+            {
+              "name": "Dense-13B",
+              "values": [2.86, 2.52, 2.29, 2.14, 2.06],
+              "color": "#6B7280"
+            }
+          ],
+          "annotations": [
+            {
+              "kind": "horizontal_line",
+              "value": 1.82,
+              "label": "Iso-FLOP Frontier",
+              "color": "#991B1B",
+              "dashed": true
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "lbl-c",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 322, "y_pt": 176 },
+      "width": { "pt": 14 },
+      "height": { "pt": 18 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "c",
+        "text_style": { "font_family": "Arial", "size_pt": 13, "weight": "bold", "color": "#111827" }
+      }
+    },
+    {
+      "id": "chart-c",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 340, "y_pt": 178 },
+      "width": { "pt": 266 },
+      "height": { "pt": 176 },
+      "kind": {
+        "type": "chart_slot",
+        "title": "Zero-Shot Reasoning Benchmarks (% Acc)",
+        "chart_kind": "bar",
+        "data_ref": "reasoning_eval",
+        "data": {
+          "categories": ["MMLU", "GSM8K", "MATH", "GPQA"],
+          "y_axis_label": "Accuracy (%)",
+          "minimal_axes": true,
+          "bar_radius_pt": 1.5,
+          "show_legend": true,
+          "show_values": false,
+          "y_min": 0,
+          "y_max": 100,
+          "series": [
+            {
+              "name": "MoE-8×7B",
+              "values": [76.4, 82.8, 48.2, 42.6],
+              "error_low": [74.9, 80.7, 45.6, 39.8],
+              "error_high": [77.9, 84.9, 50.8, 45.4],
+              "color": "#1B4965"
+            },
+            {
+              "name": "Dense-70B",
+              "values": [74.1, 79.2, 43.5, 39.1],
+              "error_low": [72.5, 77.1, 41.0, 36.2],
+              "error_high": [75.7, 81.3, 46.0, 42.0],
+              "color": "#C83E2B"
+            },
+            {
+              "name": "Dense-13B",
+              "values": [61.2, 58.4, 24.8, 27.9],
+              "error_low": [59.8, 56.2, 22.9, 25.4],
+              "error_high": [62.6, 60.6, 26.7, 30.4],
+              "color": "#9CA3AF"
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "fig-caption",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 16, "y_pt": 362 },
+      "width": { "pt": 588 },
+      "height": { "pt": 50 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "runs": [
+          { "text": "Fig. 1 | ", "font_family": "Arial", "size_pt": 8.3, "bold": true, "color": "#111827" },
+          { "text": "Sparse top-2 routing and compute-optimal scaling dynamics. ", "font_family": "Georgia", "size_pt": 8.4, "bold": true, "color": "#111827" },
+          { "text": "a, ", "font_family": "Arial", "size_pt": 8.2, "bold": true, "color": "#111827" },
+          { "text": "Per-token gating dispatches each normalized representation to two active FFN experts while preserving the residual identity path. ", "font_family": "Georgia", "size_pt": 8.3, "color": "#374151" },
+          { "text": "b, ", "font_family": "Arial", "size_pt": 8.2, "bold": true, "color": "#111827" },
+          { "text": "Held-out cross-entropy loss across four orders of magnitude in compute; shaded ribbons denote ±1σ over five random seeds. ", "font_family": "Georgia", "size_pt": 8.3, "color": "#374151" },
+          { "text": "c, ", "font_family": "Arial", "size_pt": 8.2, "bold": true, "color": "#111827" },
+          { "text": "Downstream zero-shot accuracy with bootstrap standard-error whiskers（稀疏路由在同等计算预算下显著优于稠密基线）.", "font_family": "Georgia", "ea_font_family": "STZhongsong", "size_pt": 8.3, "color": "#374151" }
+        ],
+        "text_style": { "line_height": 1.38 }
+      }
+    }
+  ],
+  "connectors": [
+    {
+      "id": "c-in-norm",
+      "from": { "node": "tok-in", "anchor": "right" },
+      "to": { "node": "norm", "anchor": "left" },
+      "routing": "straight",
+      "end_arrow": "stealth",
+      "color": "#334155",
+      "width_pt": 0.9
+    },
+    {
+      "id": "c-norm-router",
+      "from": { "node": "norm", "anchor": "right" },
+      "to": { "node": "router", "anchor": "left" },
+      "routing": "straight",
+      "end_arrow": "stealth",
+      "color": "#334155",
+      "width_pt": 0.9
+    },
+    {
+      "id": "c-r-e1",
+      "from": { "node": "router", "anchor": "right", "offset_pt": [0, -10] },
+      "to": { "node": "exp-1", "anchor": "left" },
+      "routing": "curved",
+      "bend_pt": -12,
+      "end_arrow": "stealth",
+      "color": "#1B4965",
+      "width_pt": 1.3,
+      "label": "g₁=0.64",
+      "label_pos": 0.45,
+      "label_offset_pt": -9,
+      "label_bg": "#FFFFFF",
+      "label_style": { "font_family": "Consolas", "size_pt": 7.2, "weight": "bold", "color": "#1B4965" }
+    },
+    {
+      "id": "c-r-e3",
+      "from": { "node": "router", "anchor": "right", "offset_pt": [0, 10] },
+      "to": { "node": "exp-3", "anchor": "left" },
+      "routing": "curved",
+      "bend_pt": 12,
+      "end_arrow": "stealth",
+      "color": "#C83E2B",
+      "width_pt": 1.3,
+      "label": "g₃=0.36",
+      "label_pos": 0.45,
+      "label_offset_pt": 10,
+      "label_bg": "#FFFFFF",
+      "label_style": { "font_family": "Consolas", "size_pt": 7.2, "weight": "bold", "color": "#C83E2B" }
+    },
+    {
+      "id": "c-e1-sum",
+      "from": { "node": "exp-1", "anchor": "right" },
+      "to": { "node": "sum-node", "anchor": "top" },
+      "routing": "elbow",
+      "corner_radius_pt": 6,
+      "end_arrow": "stealth",
+      "color": "#1B4965",
+      "width_pt": 1.1
+    },
+    {
+      "id": "c-e3-sum",
+      "from": { "node": "exp-3", "anchor": "right" },
+      "to": { "node": "sum-node", "anchor": "bottom" },
+      "routing": "elbow",
+      "corner_radius_pt": 6,
+      "end_arrow": "stealth",
+      "color": "#C83E2B",
+      "width_pt": 1.1
+    },
+    {
+      "id": "c-sum-out",
+      "from": { "node": "sum-node", "anchor": "right" },
+      "to": { "node": "tok-out", "anchor": "left" },
+      "routing": "straight",
+      "end_arrow": "stealth",
+      "color": "#111827",
+      "width_pt": 1.0
+    },
+    {
+      "id": "c-skip",
+      "from": { "node": "tok-in", "anchor": "bottom" },
+      "to": { "node": "tok-out", "anchor": "bottom" },
+      "routing": "curved",
+      "bend_pt": 22,
+      "dashed": true,
+      "end_arrow": "arrow",
+      "color": "#64748B",
+      "width_pt": 0.85,
+      "label": "residual identity  +x_t",
+      "label_pos": 0.28,
+      "label_offset_pt": -10,
+      "label_bg": "#FFFFFF",
+      "label_style": { "font_family": "Consolas", "size_pt": 7.2, "color": "#475569" }
+    }
+  ]
+}

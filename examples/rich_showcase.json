@@ -1,0 +1,336 @@
+{
+  "schema_version": "0.2.0",
+  "meta": {
+    "title": "rust-pptx v0.2 Rich Feature Showcase",
+    "author": "Architecture Team",
+    "locale": "zh-CN"
+  },
+  "canvas": {
+    "width_pt": 960,
+    "height_pt": 540,
+    "aspect_ratio": "16:9",
+    "safe_margin": { "top": 36, "right": 48, "bottom": 40, "left": 48 }
+  },
+  "theme": {
+    "background": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "text_primary": "#0F172A",
+    "text_muted": "#475569",
+    "accent": "#2563EB",
+    "border": "#CBD5E1",
+    "latin_font": "Segoe UI",
+    "ea_font": "Microsoft YaHei"
+  },
+  "line_spacing_mode": "exact_pt",
+  "slides": [
+    {
+      "id": "cover",
+      "title": "封面 · 渐变与富文本",
+      "background": {
+        "gradient": {
+          "angle_deg": 135,
+          "stops": [
+            { "pos": 0.0, "color": "#0F172A" },
+            { "pos": 0.55, "color": "#1E3A8A" },
+            { "pos": 1.0, "color": "#0369A1" }
+          ]
+        }
+      },
+      "transition": { "kind": "fade", "duration_ms": 450 },
+      "notes": "封面页备注：展示线性渐变背景、SVG 矢量图标、富文本行内样式、超链接与精确 spcPts 行距。",
+      "layout": { "mode": "column", "gap_pt": 18, "justify_content": "center" },
+      "nodes": [
+        {
+          "id": "cover-logo",
+          "width": { "pt": 56 },
+          "height": { "pt": 56 },
+          "kind": { "type": "image", "src": "assets/logo.svg", "fit": "contain", "alt": "rust-pptx logo" }
+        },
+        {
+          "id": "cover-title",
+          "width": { "pt": 760 },
+          "kind": {
+            "type": "title",
+            "runs": [
+              { "text": "rust-pptx ", "bold": true, "color": "#FFFFFF", "size_pt": 40 },
+              { "text": "v0.2", "bold": true, "color": "#7DD3FC", "size_pt": 40 }
+            ],
+            "text_style": { "size_pt": 40, "line_height": 1.15 }
+          }
+        },
+        {
+          "id": "cover-sub",
+          "width": { "pt": 740 },
+          "kind": {
+            "type": "subtitle",
+            "runs": [
+              { "text": "单二进制 · 零 ", "color": "#E2E8F0", "size_pt": 18 },
+              { "text": "unsafe", "bold": true, "color": "#FDE68A", "size_pt": 18 },
+              { "text": " · 根治 PowerPoint ", "color": "#E2E8F0", "size_pt": 18 },
+              { "text": "文字重叠与行距膨胀", "underline": true, "bold": true, "color": "#FFFFFF", "size_pt": 18 }
+            ],
+            "text_style": { "size_pt": 18, "line_height": 1.35 }
+          }
+        },
+        {
+          "id": "cover-flow",
+          "height": { "pt": 36 },
+          "kind": {
+            "type": "container",
+            "layout": { "mode": "row", "gap_pt": 10, "align_items": "center" },
+            "children": [
+              {
+                "id": "step-1",
+                "width": { "pt": 150 },
+                "height": { "pt": 34 },
+                "style": { "fill": "#2563EB", "padding": { "top": 6, "right": 14, "bottom": 6, "left": 14 } },
+                "kind": {
+                  "type": "decor",
+                  "shape": "chevron",
+                  "label": "1. Layout IR",
+                  "text_style": { "size_pt": 12, "weight": "bold", "color": "#FFFFFF", "align": "center", "valign": "middle" }
+                }
+              },
+              {
+                "id": "step-2",
+                "width": { "pt": 160 },
+                "height": { "pt": 34 },
+                "style": { "fill": "#0EA5E9", "padding": { "top": 6, "right": 14, "bottom": 6, "left": 14 } },
+                "kind": {
+                  "type": "decor",
+                  "shape": "chevron",
+                  "label": "2. Critique/Fix",
+                  "text_style": { "size_pt": 12, "weight": "bold", "color": "#0F172A", "align": "center", "valign": "middle" }
+                }
+              },
+              {
+                "id": "step-3",
+                "width": { "pt": 170 },
+                "height": { "pt": 34 },
+                "style": { "fill": "#10B981", "padding": { "top": 6, "right": 14, "bottom": 6, "left": 14 } },
+                "kind": {
+                  "type": "decor",
+                  "shape": "chevron",
+                  "label": "3. PNG + PPTX",
+                  "text_style": { "size_pt": 12, "weight": "bold", "color": "#0F172A", "align": "center", "valign": "middle" }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "cover-link",
+          "kind": {
+            "type": "body",
+            "runs": [
+              { "text": "跳转到 ", "color": "#F1F5F9", "size_pt": 12 },
+              { "text": "原生图表与数据页", "color": "#E0F2FE", "size_pt": 12, "link": "#charts" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "charts",
+      "title": "原生可编辑图表",
+      "footer": "rust-pptx v0.2 · 全部图表为原生 ECMA-376 <c:chartSpace>",
+      "show_slide_number": true,
+      "notes": "本页包含柱状图、折线图、环形图三类原生可编辑 OOXML 图表。",
+      "layout": { "mode": "column", "gap_pt": 14 },
+      "nodes": [
+        {
+          "id": "c-title",
+          "kind": { "type": "title", "text": "原生可编辑 OOXML 图表（内嵌 Excel）" }
+        },
+        {
+          "id": "c-sub",
+          "kind": { "type": "subtitle", "text": "默认内嵌最小 .xlsx 工作簿支持双击编辑，亦可用 --inline-chart-data 切回纯内联模式" }
+        },
+        {
+          "id": "c-grid",
+          "flex_grow": 1,
+          "kind": {
+            "type": "container",
+            "layout": {
+              "mode": "grid",
+              "gap_pt": 16,
+              "columns": [{ "fr": 1.1 }, { "fr": 1.1 }, { "fr": 0.9 }]
+            },
+            "children": [
+              {
+                "id": "ch-bar",
+                "height": { "pt": 280 },
+                "style": {
+                  "shadow": { "offset_x_pt": 0, "offset_y_pt": 3, "blur_pt": 8, "color": "#0F172A18" }
+                },
+                "kind": {
+                  "type": "chart_slot",
+                  "title": "季度收入对比（万元）",
+                  "chart_kind": "bar",
+                  "data": {
+                    "categories": ["Q1", "Q2", "Q3", "Q4"],
+                    "series": [
+                      { "name": "2025", "values": [120, 148, 165, 210], "color": "#94A3B8" },
+                      { "name": "2026", "values": [155, 192, 228, 286], "color": "#2563EB" }
+                    ],
+                    "show_legend": true,
+                    "show_values": true
+                  }
+                }
+              },
+              {
+                "id": "ch-line",
+                "height": { "pt": 280 },
+                "style": {
+                  "shadow": { "offset_x_pt": 0, "offset_y_pt": 3, "blur_pt": 8, "color": "#0F172A18" }
+                },
+                "kind": {
+                  "type": "chart_slot",
+                  "title": "排版准确率趋势（%）",
+                  "chart_kind": "line",
+                  "data": {
+                    "categories": ["M1", "M2", "M3", "M4", "M5"],
+                    "series": [
+                      { "name": "无审稿", "values": [62, 65, 64, 67, 66], "color": "#EF4444" },
+                      { "name": "rust-pptx", "values": [88, 93, 96, 98, 99.5], "color": "#10B981" }
+                    ],
+                    "show_legend": true
+                  }
+                }
+              },
+              {
+                "id": "ch-donut",
+                "height": { "pt": 280 },
+                "style": {
+                  "shadow": { "offset_x_pt": 0, "offset_y_pt": 3, "blur_pt": 8, "color": "#0F172A18" }
+                },
+                "kind": {
+                  "type": "chart_slot",
+                  "title": "缺陷拦截占比",
+                  "chart_kind": "doughnut",
+                  "data": {
+                    "categories": ["文本溢出", "元素重叠", "低对比度", "其他"],
+                    "series": [
+                      { "name": "占比", "values": [48, 27, 16, 9] }
+                    ],
+                    "show_legend": true,
+                    "show_values": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rich-table",
+      "title": "合并单元格与多级列表",
+      "footer": "rust-pptx v0.2 · 第 {{slide}} / {{total}} 页",
+      "show_slide_number": true,
+      "layout": { "mode": "column", "gap_pt": 14 },
+      "nodes": [
+        {
+          "id": "r-title",
+          "kind": { "type": "title", "text": "合并单元格、多级列表与行内富文本" }
+        },
+        {
+          "id": "r-grid",
+          "flex_grow": 1,
+          "kind": {
+            "type": "container",
+            "layout": {
+              "mode": "grid",
+              "gap_pt": 20,
+              "columns": [{ "fr": 1.15 }, { "fr": 0.85 }]
+            },
+            "children": [
+              {
+                "id": "r-tbl",
+                "kind": {
+                  "type": "table",
+                  "columns": [
+                    { "width": { "pt": 100 }, "align": "center" },
+                    { "width": { "fr": 1.0 }, "align": "left" },
+                    { "width": { "pt": 110 }, "align": "center" }
+                  ],
+                  "headers": ["分类", "子命令 / 能力", "替代目标"],
+                  "rows": [
+                    [
+                      { "text": "排版生成", "row_span": 2, "fill": "#EFF6FF", "align": "center", "text_style": { "weight": "bold", "color": "#1E40AF" } },
+                      "build（Flex/Grid + 语义节点 + 图表/图片）",
+                      "PptxGenJS"
+                    ],
+                    [
+                      "",
+                      "render / thumbnail（毫秒 PNG 预览与缩略图）",
+                      "LibreOffice"
+                    ],
+                    [
+                      { "text": "防重叠", "row_span": 2, "fill": "#ECFDF5", "align": "center", "text_style": { "weight": "bold", "color": "#065F46" } },
+                      "critique（支持 JSON IR 与任意 .pptx）",
+                      "人工逐页检查"
+                    ],
+                    [
+                      "",
+                      "fix（原位修复重叠、溢出与 spcPct 膨胀）",
+                      "手工拖框"
+                    ],
+                    [
+                      { "text": "包编辑（unpack/pack/inspect/replace/rearrange/add-slide/clean/validate）", "col_span": 2, "fill": "#F8FAFC" },
+                      "",
+                      "pptx scripts"
+                    ]
+                  ]
+                }
+              },
+              {
+                "id": "r-card",
+                "style": {
+                  "fill": "#FFFFFF",
+                  "stroke": { "color": "#CBD5E1", "width_pt": 1.0 },
+                  "radius_pt": 8,
+                  "padding": { "top": 16, "right": 16, "bottom": 16, "left": 16 }
+                },
+                "kind": {
+                  "type": "container",
+                  "layout": { "mode": "column", "gap_pt": 10 },
+                  "children": [
+                    {
+                      "id": "r-card-h",
+                      "kind": { "type": "body", "role": "card_title", "text": "防重叠四重防线" }
+                    },
+                    {
+                      "id": "r-bullets",
+                      "kind": {
+                        "type": "bullet_list",
+                        "marker": "disc",
+                        "item_gap_pt": 6,
+                        "indent_pt": 16,
+                        "items": [
+                          {
+                            "runs": [
+                              { "text": "默认输出 " },
+                              { "text": "<a:spcPts>", "bold": true, "color": "#1E40AF" },
+                              { "text": " 精确固定行距" }
+                            ],
+                            "level": 0
+                          },
+                          { "text": "避免微软雅黑在 <a:spcPct> 下被放大 ~30%", "level": 1 },
+                          { "text": "附加 eaLnBrk=\"1\" 与 hangingPunct=\"1\"", "level": 1 },
+                          { "text": "visual_rect 追踪未裁剪溢出引起的跨框碰撞", "level": 0 },
+                          { "text": "3% 宽度裕度探针提前预警临界换行", "level": 0 },
+                          { "text": "单调评分 --auto-patch 与原位 fix 修复", "level": 0, "marker": "check" }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

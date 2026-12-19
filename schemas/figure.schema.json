@@ -1,0 +1,3194 @@
+{
+  "$defs": {
+    "AlignItems": {
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+      ],
+      "type": "string"
+    },
+    "Anchor": {
+      "enum": [
+        "slide",
+        "safe_area"
+      ],
+      "type": "string"
+    },
+    "AnchorSide": {
+      "description": "Anchor side on a semantic node for attaching connectors or callout leader lines.",
+      "enum": [
+        "auto",
+        "top",
+        "bottom",
+        "left",
+        "right",
+        "center",
+        "top_left",
+        "top_right",
+        "bottom_left",
+        "bottom_right"
+      ],
+      "type": "string"
+    },
+    "ArrowHead": {
+      "enum": [
+        "none",
+        "arrow",
+        "stealth",
+        "dot",
+        "diamond",
+        "bar"
+      ],
+      "type": "string"
+    },
+    "AspectRatio": {
+      "enum": [
+        "16:9",
+        "4:3",
+        "16:10",
+        "custom"
+      ],
+      "type": "string"
+    },
+    "BoxStyle": {
+      "properties": {
+        "borders": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CellBorders"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional per-side borders (editorial top rules, left accent stripes, hairline dividers)."
+        },
+        "custom_path": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CustomPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional normalized custom vector path (`<a:custGeom>`)."
+        },
+        "fill": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Fill"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "flip_h": {
+          "description": "Horizontal mirror flip around node center (applies to geometry/images, not text glyphs).",
+          "type": "boolean"
+        },
+        "flip_v": {
+          "description": "Vertical mirror flip around node center (applies to geometry/images, not text glyphs).",
+          "type": "boolean"
+        },
+        "opacity": {
+          "default": 1.0,
+          "format": "float",
+          "type": "number"
+        },
+        "padding": {
+          "$ref": "#/$defs/Edges",
+          "default": {
+            "bottom": 0.0,
+            "left": 0.0,
+            "right": 0.0,
+            "top": 0.0
+          }
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SurfacePattern"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional procedural surface pattern clipped to this box's shape."
+        },
+        "radius_pt": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "rotation_deg": {
+          "default": 0.0,
+          "description": "Clockwise rotation in degrees around the node center.",
+          "format": "float",
+          "type": "number"
+        },
+        "shadow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shadow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stroke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stroke"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "BulletItem": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/RichBulletItem"
+        }
+      ],
+      "description": "Plain string (v0.1 compatible) or rich multi-level bullet item."
+    },
+    "BulletMarker": {
+      "enum": [
+        "disc",
+        "dash",
+        "numbered",
+        "check",
+        "none"
+      ],
+      "type": "string"
+    },
+    "Canvas": {
+      "description": "Slide / artboard canvas geometry in typographic points (defaults to 16:9 widescreen: 960 x 540 pt).",
+      "properties": {
+        "aspect_ratio": {
+          "$ref": "#/$defs/AspectRatio",
+          "default": "16:9"
+        },
+        "auto_height": {
+          "description": "When true, layout automatically grows/shrinks artboard height to tightly wrap content + safe margin.",
+          "type": "boolean"
+        },
+        "height_pt": {
+          "default": 540.0,
+          "format": "float",
+          "type": "number"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CanvasPreset"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional named publication/poster/wireframe preset (supplies dimensions when left at default)."
+        },
+        "safe_margin": {
+          "$ref": "#/$defs/Edges",
+          "default": {
+            "bottom": 36.0,
+            "left": 48.0,
+            "right": 48.0,
+            "top": 36.0
+          }
+        },
+        "width_pt": {
+          "default": 960.0,
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "CanvasPreset": {
+      "description": "Named artboard / publication canvas presets (typographic points, 1 in = 72 pt).",
+      "oneOf": [
+        {
+          "enum": [
+            "widescreen16x9",
+            "standard4x3"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "ieee_single",
+          "description": "IEEE two-column journal single-column figure (`3.5 in` wide).",
+          "type": "string"
+        },
+        {
+          "const": "ieee_double",
+          "description": "IEEE two-column journal full-width figure (`7.16 in` wide).",
+          "type": "string"
+        },
+        {
+          "const": "neurips",
+          "description": "NeurIPS / ICML text-width figure (`5.5 in` wide).",
+          "type": "string"
+        },
+        {
+          "const": "nature_double",
+          "description": "Nature double-column figure (`183 mm ≈ 518.7 pt` wide).",
+          "type": "string"
+        },
+        {
+          "const": "poster_a4",
+          "description": "Vertical A4 poster (`210 x 297 mm ≈ 595 x 842 pt`).",
+          "type": "string"
+        },
+        {
+          "const": "social1200x630",
+          "description": "Social / OpenGraph landscape card (`1200 x 630` @ 0.75 pt/px).",
+          "type": "string"
+        },
+        {
+          "const": "portrait1080x1350",
+          "description": "Vertical portrait card (`1080 x 1350` @ 0.75 pt/px).",
+          "type": "string"
+        },
+        {
+          "const": "wireframe_mobile",
+          "description": "Mobile UI wireframe (`390 x 844 pt`).",
+          "type": "string"
+        },
+        {
+          "const": "wireframe_desktop",
+          "description": "Desktop UI wireframe (`1280 x 800 pt`).",
+          "type": "string"
+        },
+        {
+          "const": "card",
+          "description": "General comparison / technical card (`800 x 480 pt`).",
+          "type": "string"
+        }
+      ]
+    },
+    "CellBorders": {
+      "description": "Optional per-side borders for a resolved table cell (`tableStyles.xml` / `<a:tcPr>`).",
+      "properties": {
+        "bottom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "left": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "right": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "top": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ChartAnnotation": {
+      "description": "Editorial reference line or highlighted region band drawn over a cartesian chart.",
+      "oneOf": [
+        {
+          "description": "Horizontal threshold / baseline reference rule (e.g. `\"Chinchilla frontier\"` or `\"SLA 20 ms\"`).",
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HexColor"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dashed": {
+              "default": true,
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "horizontal_line",
+              "type": "string"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "value": {
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Vertical shaded regime band across category indices `start_index..=end_index` (0-based).",
+          "properties": {
+            "color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HexColor"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "end_index": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "vertical_band",
+              "type": "string"
+            },
+            "label": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "start_index": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "start_index",
+            "end_index"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ChartData": {
+      "description": "Inline chart data enabling publication-grade vector rendering (PNG/SVG/PDF) and native OOXML `<c:chartSpace>`.",
+      "properties": {
+        "annotations": {
+          "description": "Optional reference lines and shaded regime bands.",
+          "items": {
+            "$ref": "#/$defs/ChartAnnotation"
+          },
+          "type": "array"
+        },
+        "area_gradient": {
+          "description": "Render a vertical top-to-transparent gradient wash under Area (or smooth Line) curves.",
+          "type": "boolean"
+        },
+        "bar_radius_pt": {
+          "default": 0.0,
+          "description": "Rounded cap radius in pt for vertical/horizontal bars.",
+          "format": "float",
+          "type": "number"
+        },
+        "categories": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "direct_labels": {
+          "description": "Place series names directly at the right tail of each curve (Tufte/FT style) instead of a detached legend.",
+          "type": "boolean"
+        },
+        "minimal_axes": {
+          "description": "Use clean half-open Tufte/Nature axes with short tick marks and minimal gridlines.",
+          "type": "boolean"
+        },
+        "series": {
+          "items": {
+            "$ref": "#/$defs/ChartSeries"
+          },
+          "type": "array"
+        },
+        "show_legend": {
+          "default": true,
+          "type": "boolean"
+        },
+        "show_markers": {
+          "description": "Explicit toggle for point markers on Line/Area curves (`None` defaults to `true` unless `smooth`).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "show_values": {
+          "default": false,
+          "type": "boolean"
+        },
+        "smooth": {
+          "description": "Use Fritsch-Carlson monotone cubic Hermite splines for Line / Area / Combo line series.",
+          "type": "boolean"
+        },
+        "stacked": {
+          "default": false,
+          "type": "boolean"
+        },
+        "x_axis_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y_axis_label": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "y_max": {
+          "description": "Optional explicit Y-axis upper bound.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "y_min": {
+          "description": "Optional explicit Y-axis lower bound.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "series"
+      ],
+      "type": "object"
+    },
+    "ChartKind": {
+      "enum": [
+        "bar",
+        "horizontal_bar",
+        "line",
+        "area",
+        "pie",
+        "doughnut",
+        "scatter",
+        "combo"
+      ],
+      "type": "string"
+    },
+    "ChartSeries": {
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dashed": {
+          "description": "Draw line series as dashed stroke (e.g. baseline / forecast curve).",
+          "type": "boolean"
+        },
+        "error_high": {
+          "description": "Optional upper uncertainty values (absolute Y values for shaded confidence band / upper whisker).",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "error_low": {
+          "description": "Optional lower uncertainty values (absolute Y values for shaded confidence band / lower whisker).",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "values"
+      ],
+      "type": "object"
+    },
+    "Connector": {
+      "description": "Semantic anchor-to-anchor connector, callout leader line, or dimension bracket.",
+      "properties": {
+        "bend_pt": {
+          "default": 0.0,
+          "description": "Perpendicular curve bulge / orthogonal rail detour offset in pt.",
+          "format": "float",
+          "type": "number"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "corner_radius_pt": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "dashed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "end_arrow": {
+          "$ref": "#/$defs/ArrowHead",
+          "default": "arrow"
+        },
+        "from": {
+          "$ref": "#/$defs/ConnectorEndpoint"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label_bg": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional halo pill fill behind edge label (prevents stroke-through-text clutter)."
+        },
+        "label_offset_pt": {
+          "default": 0.0,
+          "description": "Perpendicular offset of label center from path in pt.",
+          "format": "float",
+          "type": "number"
+        },
+        "label_pos": {
+          "default": 0.5,
+          "description": "Position along path in `0.0..=1.0` (default `0.5`).",
+          "format": "float",
+          "type": "number"
+        },
+        "label_style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextStyleOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "routing": {
+          "$ref": "#/$defs/ConnectorRouting",
+          "default": "straight"
+        },
+        "start_arrow": {
+          "$ref": "#/$defs/ArrowHead",
+          "default": "none"
+        },
+        "to": {
+          "$ref": "#/$defs/ConnectorEndpoint"
+        },
+        "width_pt": {
+          "default": 1.5,
+          "format": "float",
+          "type": "number"
+        },
+        "z_index": {
+          "default": 0,
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "ConnectorEndpoint": {
+      "properties": {
+        "anchor": {
+          "$ref": "#/$defs/AnchorSide",
+          "default": "auto"
+        },
+        "node": {
+          "type": "string"
+        },
+        "offset_pt": {
+          "default": [
+            0.0,
+            0.0
+          ],
+          "description": "Optional offset from the chosen anchor point `[dx_pt, dy_pt]`.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "node"
+      ],
+      "type": "object"
+    },
+    "ConnectorRouting": {
+      "enum": [
+        "straight",
+        "elbow",
+        "curved",
+        "bracket"
+      ],
+      "type": "string"
+    },
+    "ContainerLayout": {
+      "properties": {
+        "align_items": {
+          "$ref": "#/$defs/AlignItems",
+          "default": "stretch"
+        },
+        "columns": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TrackSize"
+          },
+          "type": "array"
+        },
+        "gap_pt": {
+          "default": 16.0,
+          "format": "float",
+          "type": "number"
+        },
+        "justify_content": {
+          "$ref": "#/$defs/JustifyContent",
+          "default": "start"
+        },
+        "mode": {
+          "$ref": "#/$defs/LayoutMode",
+          "default": "column"
+        },
+        "row_gap_pt": {
+          "default": null,
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "CustomPath": {
+      "description": "Normalized custom vector path (`<a:custGeom>`), coordinates relative to shape box (`0..1` = box bounds).",
+      "properties": {
+        "subpaths": {
+          "items": {
+            "$ref": "#/$defs/CustomSubpath"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "subpaths"
+      ],
+      "type": "object"
+    },
+    "CustomSubpath": {
+      "properties": {
+        "fill": {
+          "default": true,
+          "type": "boolean"
+        },
+        "ops": {
+          "items": {
+            "$ref": "#/$defs/PathOp"
+          },
+          "type": "array"
+        },
+        "stroke": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ops"
+      ],
+      "type": "object"
+    },
+    "DeckConstraints": {
+      "description": "Global layout quality thresholds enforced by `--critique` and respected by `patch`.",
+      "properties": {
+        "check_safe_margin": {
+          "default": true,
+          "type": "boolean"
+        },
+        "clip_tolerance_pt": {
+          "default": 0.5,
+          "format": "float",
+          "type": "number"
+        },
+        "density_target_range": {
+          "default": [
+            25.0,
+            72.0
+          ],
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "min_caption_font_pt": {
+          "default": 10.0,
+          "format": "float",
+          "type": "number"
+        },
+        "min_contrast_large": {
+          "default": 3.0,
+          "format": "float",
+          "type": "number"
+        },
+        "min_contrast_normal": {
+          "default": 4.5,
+          "format": "float",
+          "type": "number"
+        },
+        "min_font_pt": {
+          "default": 12.0,
+          "format": "float",
+          "type": "number"
+        },
+        "min_title_font_pt": {
+          "default": 20.0,
+          "format": "float",
+          "type": "number"
+        },
+        "overflow_tolerance_pt": {
+          "default": 0.5,
+          "format": "float",
+          "type": "number"
+        },
+        "overlap_tolerance_pt2": {
+          "default": 1.0,
+          "format": "float",
+          "type": "number"
+        },
+        "parity_buffer_pct": {
+          "default": 0.029999999329447746,
+          "description": "Conservative wrap-width reduction ratio (e.g. `0.03` = 3%) used to emit a `TEXT_OVERFLOW`\nwarning on borderline lines that may wrap differently in PowerPoint/WPS/Keynote.",
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "DecorRole": {
+      "enum": [
+        "background",
+        "accent",
+        "divider",
+        "badge"
+      ],
+      "type": "string"
+    },
+    "DecorShape": {
+      "enum": [
+        "rect",
+        "round_rect",
+        "pill",
+        "ellipse",
+        "triangle",
+        "diamond",
+        "right_arrow",
+        "left_arrow",
+        "up_arrow",
+        "down_arrow",
+        "chevron",
+        "parallelogram",
+        "trapezoid",
+        "pentagon",
+        "hexagon",
+        "octagon",
+        "plus",
+        "star5",
+        "callout",
+        "brace_left",
+        "brace_right",
+        "brace_top",
+        "brace_bottom",
+        "browser_frame",
+        "phone_frame",
+        "badge_circle",
+        "line_h",
+        "line_v",
+        "svg"
+      ],
+      "type": "string"
+    },
+    "Dim": {
+      "oneOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pt": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "pt"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pct": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "pct"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Edges": {
+      "properties": {
+        "bottom": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "left": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "right": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "top": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Fill": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HexColor"
+        },
+        {
+          "$ref": "#/$defs/LinearGradient"
+        },
+        {
+          "$ref": "#/$defs/RadialGradient"
+        }
+      ]
+    },
+    "FontPolicy": {
+      "description": "Declarative font search and fallback policy recorded in the IR.",
+      "properties": {
+        "cjk_fallbacks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dirs": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "latin_fallbacks": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "FontWeight": {
+      "enum": [
+        "light",
+        "regular",
+        "medium",
+        "semi_bold",
+        "bold",
+        "black"
+      ],
+      "type": "string"
+    },
+    "GradientSpec": {
+      "properties": {
+        "angle_deg": {
+          "default": 135.0,
+          "format": "float",
+          "type": "number"
+        },
+        "stops": {
+          "items": {
+            "$ref": "#/$defs/GradientStop"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "stops"
+      ],
+      "type": "object"
+    },
+    "GradientStop": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "pos": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "pos",
+        "color"
+      ],
+      "type": "object"
+    },
+    "HexColor": {
+      "description": "Hex-encoded sRGB(A) color (`#RRGGBB` or `#RRGGBBAA`).",
+      "type": "string"
+    },
+    "ImageFit": {
+      "enum": [
+        "contain",
+        "cover",
+        "stretch"
+      ],
+      "type": "string"
+    },
+    "JustifyContent": {
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "space_between",
+        "space_evenly"
+      ],
+      "type": "string"
+    },
+    "LayoutMode": {
+      "enum": [
+        "column",
+        "row",
+        "grid"
+      ],
+      "type": "string"
+    },
+    "LinearGradient": {
+      "properties": {
+        "gradient": {
+          "$ref": "#/$defs/GradientSpec"
+        }
+      },
+      "required": [
+        "gradient"
+      ],
+      "type": "object"
+    },
+    "Node": {
+      "description": "Semantic slide node with shared box sizing, stacking order (`z_index`), and constraints.",
+      "properties": {
+        "constraints": {
+          "$ref": "#/$defs/NodeConstraints",
+          "default": {
+            "allow_clip": false,
+            "allow_overflow": false,
+            "allow_overlap": false,
+            "bleed": false,
+            "clip_overflow": false,
+            "lock_position": false,
+            "lock_size": false,
+            "lock_text": false,
+            "max_height": null,
+            "max_lines": null,
+            "max_width": null,
+            "min_contrast": null,
+            "min_font_pt": null,
+            "min_height": null,
+            "min_width": null
+          }
+        },
+        "flex_grow": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "flex_shrink": {
+          "default": 1.0,
+          "format": "float",
+          "type": "number"
+        },
+        "height": {
+          "$ref": "#/$defs/Dim",
+          "default": "auto"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/NodeKind"
+        },
+        "margin": {
+          "$ref": "#/$defs/Edges",
+          "default": {
+            "bottom": 0.0,
+            "left": 0.0,
+            "right": 0.0,
+            "top": 0.0
+          }
+        },
+        "placement": {
+          "$ref": "#/$defs/Placement",
+          "default": {
+            "mode": "flow"
+          }
+        },
+        "style": {
+          "$ref": "#/$defs/BoxStyle",
+          "default": {
+            "fill": null,
+            "opacity": 1.0,
+            "padding": {
+              "bottom": 0.0,
+              "left": 0.0,
+              "right": 0.0,
+              "top": 0.0
+            },
+            "radius_pt": 0.0,
+            "rotation_deg": 0.0,
+            "shadow": null,
+            "stroke": null
+          }
+        },
+        "width": {
+          "$ref": "#/$defs/Dim",
+          "default": "auto"
+        },
+        "z_index": {
+          "default": 0,
+          "description": "Explicit paint & OOXML `<p:spTree>` stacking order (higher renders on top).",
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "type": "object"
+    },
+    "NodeConstraints": {
+      "description": "Per-node layout, readability, and auto-patch constraints.",
+      "properties": {
+        "allow_clip": {
+          "default": false,
+          "type": "boolean"
+        },
+        "allow_overflow": {
+          "default": false,
+          "type": "boolean"
+        },
+        "allow_overlap": {
+          "default": false,
+          "type": "boolean"
+        },
+        "bleed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "clip_overflow": {
+          "default": false,
+          "description": "When false (default, matching PowerPoint), unclipped overflowing text expands `visual_rect`\nso collisions with neighboring shapes are flagged as `ELEMENT_OVERLAP`.",
+          "type": "boolean"
+        },
+        "lock_position": {
+          "default": false,
+          "type": "boolean"
+        },
+        "lock_size": {
+          "default": false,
+          "type": "boolean"
+        },
+        "lock_text": {
+          "default": false,
+          "type": "boolean"
+        },
+        "max_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "max_lines": {
+          "default": null,
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "min_contrast": {
+          "default": null,
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "min_font_pt": {
+          "default": null,
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "min_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "min_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Dim"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "NodeKind": {
+      "description": "High-level semantic node variants layered above Taffy Flex/Grid.",
+      "oneOf": [
+        {
+          "properties": {
+            "children": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Node"
+              },
+              "type": "array"
+            },
+            "layout": {
+              "$ref": "#/$defs/ContainerLayout",
+              "default": {
+                "align_items": "stretch",
+                "columns": [],
+                "gap_pt": 16.0,
+                "justify_content": "start",
+                "mode": "column",
+                "row_gap_pt": null
+              }
+            },
+            "type": {
+              "const": "container",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "runs": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TextRun"
+              },
+              "type": "array"
+            },
+            "text": {
+              "default": "",
+              "type": "string"
+            },
+            "text_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextStyleOverride"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "type": {
+              "const": "title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "runs": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TextRun"
+              },
+              "type": "array"
+            },
+            "text": {
+              "default": "",
+              "type": "string"
+            },
+            "text_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextStyleOverride"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "type": {
+              "const": "subtitle",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "role": {
+              "$ref": "#/$defs/TextRole",
+              "default": "body"
+            },
+            "runs": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TextRun"
+              },
+              "type": "array"
+            },
+            "text": {
+              "default": "",
+              "type": "string"
+            },
+            "text_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextStyleOverride"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "type": {
+              "const": "body",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "card_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/BoxStyle"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "children": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/Node"
+              },
+              "type": "array"
+            },
+            "columns": {
+              "default": 3,
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "gap_pt": {
+              "default": 16.0,
+              "format": "float",
+              "type": "number"
+            },
+            "row_gap_pt": {
+              "default": null,
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "cards",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "indent_pt": {
+              "default": 14.0,
+              "format": "float",
+              "type": "number"
+            },
+            "item_gap_pt": {
+              "default": 6.0,
+              "format": "float",
+              "type": "number"
+            },
+            "items": {
+              "items": {
+                "$ref": "#/$defs/BulletItem"
+              },
+              "type": "array"
+            },
+            "marker": {
+              "$ref": "#/$defs/BulletMarker",
+              "default": "disc"
+            },
+            "text_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextStyleOverride"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "type": {
+              "const": "bullet_list",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "border_color": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HexColor"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "cell_padding": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Edges"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "cell_text_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextStyleOverride"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "columns": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TableColumn"
+              },
+              "type": "array"
+            },
+            "grid_lines": {
+              "$ref": "#/$defs/TableGridMode",
+              "default": "all",
+              "description": "Gridline chrome mode: `all` (default spreadsheet grid), `horizontal` (FT/Economist/Linear hairline rules), or `none`."
+            },
+            "header_fill": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HexColor"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "header_text_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextStyleOverride"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "headers": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "rows": {
+              "default": [],
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/TableCell"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "table",
+              "type": "string"
+            },
+            "zebra_fill": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HexColor"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Raster (PNG/JPEG) or vector (SVG) image embedded as native `<p:pic>` (SHA-256 deduplicated).",
+          "properties": {
+            "alt": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "crop": {
+              "description": "Optional asymmetric crop fractions `[left, top, right, bottom]` (OOXML `<a:srcRect>`, negative expands).",
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "fit": {
+              "$ref": "#/$defs/ImageFit",
+              "default": "contain"
+            },
+            "src": {
+              "description": "Local file path (relative to deck directory; bounded by `--asset-root` when provided).",
+              "type": "string"
+            },
+            "type": {
+              "const": "image",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "src"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Chart container: emits native editable `<c:chartSpace>` when `data` is provided, else placeholder.",
+          "properties": {
+            "caption": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "chart_kind": {
+              "$ref": "#/$defs/ChartKind",
+              "default": "bar"
+            },
+            "data": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ChartData"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "data_ref": {
+              "default": "",
+              "type": "string"
+            },
+            "preview_svg": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "type": {
+              "const": "chart_slot",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "title"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Decorative shape, badge, divider, or SVG graphic.",
+          "properties": {
+            "label": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "role": {
+              "$ref": "#/$defs/DecorRole",
+              "default": "accent"
+            },
+            "shape": {
+              "$ref": "#/$defs/DecorShape",
+              "default": "rect"
+            },
+            "svg_path": {
+              "default": null,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text_style": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TextStyleOverride"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "type": {
+              "const": "decor",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PathOp": {
+      "oneOf": [
+        {
+          "properties": {
+            "op": {
+              "const": "move_to",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "line_to",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cx": {
+              "format": "float",
+              "type": "number"
+            },
+            "cy": {
+              "format": "float",
+              "type": "number"
+            },
+            "op": {
+              "const": "quad_to",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "cx",
+            "cy",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "c1x": {
+              "format": "float",
+              "type": "number"
+            },
+            "c1y": {
+              "format": "float",
+              "type": "number"
+            },
+            "c2x": {
+              "format": "float",
+              "type": "number"
+            },
+            "c2y": {
+              "format": "float",
+              "type": "number"
+            },
+            "op": {
+              "const": "cubic_to",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "op",
+            "c1x",
+            "c1y",
+            "c2x",
+            "c2y",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "op": {
+              "const": "close",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Placement": {
+      "oneOf": [
+        {
+          "properties": {
+            "mode": {
+              "const": "flow",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "anchor": {
+              "$ref": "#/$defs/Anchor",
+              "default": "slide"
+            },
+            "mode": {
+              "const": "absolute",
+              "type": "string"
+            },
+            "x_pt": {
+              "format": "float",
+              "type": "number"
+            },
+            "y_pt": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "mode",
+            "x_pt",
+            "y_pt"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RadialGradient": {
+      "properties": {
+        "radial": {
+          "$ref": "#/$defs/RadialGradientSpec"
+        }
+      },
+      "required": [
+        "radial"
+      ],
+      "type": "object"
+    },
+    "RadialGradientSpec": {
+      "properties": {
+        "cx": {
+          "default": 0.5,
+          "description": "Center X fraction in `0.0..=1.0` (default `0.5`).",
+          "format": "float",
+          "type": "number"
+        },
+        "cy": {
+          "default": 0.5,
+          "description": "Center Y fraction in `0.0..=1.0` (default `0.5`).",
+          "format": "float",
+          "type": "number"
+        },
+        "radius": {
+          "default": 0.6499999761581421,
+          "description": "Radius fraction relative to `max(width, height)` (default `0.65`).",
+          "format": "float",
+          "type": "number"
+        },
+        "stops": {
+          "items": {
+            "$ref": "#/$defs/GradientStop"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "stops"
+      ],
+      "type": "object"
+    },
+    "RichBulletItem": {
+      "properties": {
+        "level": {
+          "default": 0,
+          "description": "Indentation level `0..=8` (maps to OOXML `<a:pPr lvl=\"...\"/>`).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "marker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BulletMarker"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "runs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TextRun"
+          },
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "RichTableCell": {
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextAlign"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "col_span": {
+          "default": 1,
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fill": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "row_span": {
+          "default": 1,
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "default": "",
+          "type": "string"
+        },
+        "text_style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextStyleOverride"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "valign": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VerticalAlign"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "Shadow": {
+      "properties": {
+        "blur_pt": {
+          "default": 8.0,
+          "format": "float",
+          "type": "number"
+        },
+        "color": {
+          "$ref": "#/$defs/HexColor",
+          "default": "#0F172A22"
+        },
+        "offset_x_pt": {
+          "default": 0.0,
+          "format": "float",
+          "type": "number"
+        },
+        "offset_y_pt": {
+          "default": 3.0,
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "Stroke": {
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/HexColor"
+        },
+        "dashed": {
+          "default": false,
+          "type": "boolean"
+        },
+        "width_pt": {
+          "default": 1.0,
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "color"
+      ],
+      "type": "object"
+    },
+    "SurfacePattern": {
+      "description": "Procedural architectural / editorial surface pattern overlaid on a canvas or box.",
+      "oneOf": [
+        {
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/HexColor"
+            },
+            "kind": {
+              "const": "dot_grid",
+              "type": "string"
+            },
+            "radius_pt": {
+              "default": 0.8500000238418579,
+              "format": "float",
+              "type": "number"
+            },
+            "spacing_pt": {
+              "default": 16.0,
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "color"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/HexColor"
+            },
+            "kind": {
+              "const": "line_grid",
+              "type": "string"
+            },
+            "spacing_pt": {
+              "default": 16.0,
+              "format": "float",
+              "type": "number"
+            },
+            "width_pt": {
+              "default": 0.5,
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "color"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/HexColor"
+            },
+            "kind": {
+              "const": "cross_grid",
+              "type": "string"
+            },
+            "size_pt": {
+              "default": 3.0,
+              "format": "float",
+              "type": "number"
+            },
+            "spacing_pt": {
+              "default": 24.0,
+              "format": "float",
+              "type": "number"
+            },
+            "width_pt": {
+              "default": 0.5,
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "color"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/HexColor"
+            },
+            "kind": {
+              "const": "diagonal_hatch",
+              "type": "string"
+            },
+            "spacing_pt": {
+              "default": 8.0,
+              "format": "float",
+              "type": "number"
+            },
+            "width_pt": {
+              "default": 0.5,
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "color"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "TableCell": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/RichTableCell"
+        }
+      ],
+      "description": "Plain string (v0.1 compatible) or rich merged/styled table cell."
+    },
+    "TableColumn": {
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/TextAlign",
+          "default": "left"
+        },
+        "width": {
+          "$ref": "#/$defs/TrackSize",
+          "default": {
+            "fr": 1.0
+          }
+        }
+      },
+      "type": "object"
+    },
+    "TableGridMode": {
+      "description": "Solid color (v0.1 compatible `\"#RRGGBB\"`) or linear gradient fill.",
+      "enum": [
+        "all",
+        "horizontal",
+        "none"
+      ],
+      "type": "string"
+    },
+    "TextAlign": {
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "type": "string"
+    },
+    "TextRole": {
+      "enum": [
+        "title",
+        "subtitle",
+        "body",
+        "card_title",
+        "caption",
+        "footnote"
+      ],
+      "type": "string"
+    },
+    "TextRun": {
+      "description": "Inline styled text span within a rich-text node or bullet item.",
+      "properties": {
+        "bold": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ea_font_family": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font_family": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "highlight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "italic": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "link": {
+          "default": null,
+          "description": "Safe hyperlink (`https://`, `http://`, `mailto:`, or `#slide-id`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size_pt": {
+          "default": null,
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "strikethrough": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "underline": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "TextStyle": {
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/TextAlign",
+          "default": "left"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ea_font_family": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font_family": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "italic": {
+          "default": false,
+          "type": "boolean"
+        },
+        "letter_spacing_pt": {
+          "default": 0.0,
+          "description": "Additional inter-character tracking in pt (negative for tight display headlines, positive for uppercase kickers).",
+          "format": "float",
+          "type": "number"
+        },
+        "line_height": {
+          "default": 1.350000023841858,
+          "format": "float",
+          "type": "number"
+        },
+        "size_pt": {
+          "default": 14.0,
+          "format": "float",
+          "type": "number"
+        },
+        "strikethrough": {
+          "default": false,
+          "type": "boolean"
+        },
+        "underline": {
+          "default": false,
+          "type": "boolean"
+        },
+        "valign": {
+          "$ref": "#/$defs/VerticalAlign",
+          "default": "top"
+        },
+        "weight": {
+          "$ref": "#/$defs/FontWeight",
+          "default": "regular"
+        },
+        "wrap": {
+          "$ref": "#/$defs/TextWrap",
+          "default": "word"
+        }
+      },
+      "type": "object"
+    },
+    "TextStyleOverride": {
+      "description": "Sparse per-node typography overrides merged onto `Theme.typography` defaults.",
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextAlign"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HexColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ea_font_family": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "font_family": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "italic": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "letter_spacing_pt": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "line_height": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "size_pt": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "strikethrough": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "underline": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "valign": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VerticalAlign"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FontWeight"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wrap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextWrap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "TextWrap": {
+      "enum": [
+        "word",
+        "none"
+      ],
+      "type": "string"
+    },
+    "Theme": {
+      "description": "Deck-level visual theme tokens and typography defaults.",
+      "properties": {
+        "accent": {
+          "$ref": "#/$defs/HexColor",
+          "default": "#2563EB"
+        },
+        "background": {
+          "$ref": "#/$defs/HexColor",
+          "default": "#F8FAFC"
+        },
+        "border": {
+          "$ref": "#/$defs/HexColor",
+          "default": "#CBD5E1"
+        },
+        "ea_font": {
+          "default": "Noto Sans SC",
+          "description": "Primary East Asian font family name (written to OOXML `<a:ea>`).",
+          "type": "string"
+        },
+        "fonts": {
+          "$ref": "#/$defs/FontPolicy",
+          "default": {
+            "cjk_fallbacks": [],
+            "dirs": [],
+            "latin_fallbacks": []
+          }
+        },
+        "latin_font": {
+          "default": "Inter",
+          "description": "Primary Latin font family name (written to OOXML `<a:latin>`).",
+          "type": "string"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThemePreset"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional curated visual preset applied when individual color/font tokens are left at default."
+        },
+        "surface": {
+          "$ref": "#/$defs/HexColor",
+          "default": "#FFFFFF"
+        },
+        "text_muted": {
+          "$ref": "#/$defs/HexColor",
+          "default": "#475569"
+        },
+        "text_primary": {
+          "$ref": "#/$defs/HexColor",
+          "default": "#0F172A"
+        },
+        "typography": {
+          "$ref": "#/$defs/TypographyDefaults",
+          "default": {
+            "body": {
+              "align": "left",
+              "color": null,
+              "ea_font_family": null,
+              "font_family": null,
+              "italic": false,
+              "letter_spacing_pt": 0.0,
+              "line_height": 1.399999976158142,
+              "size_pt": 13.5,
+              "strikethrough": false,
+              "underline": false,
+              "valign": "top",
+              "weight": "regular",
+              "wrap": "word"
+            },
+            "caption": {
+              "align": "left",
+              "color": "#475569",
+              "ea_font_family": null,
+              "font_family": null,
+              "italic": false,
+              "letter_spacing_pt": 0.0,
+              "line_height": 1.2999999523162842,
+              "size_pt": 11.0,
+              "strikethrough": false,
+              "underline": false,
+              "valign": "top",
+              "weight": "regular",
+              "wrap": "word"
+            },
+            "card_title": {
+              "align": "left",
+              "color": null,
+              "ea_font_family": null,
+              "font_family": null,
+              "italic": false,
+              "letter_spacing_pt": 0.0,
+              "line_height": 1.25,
+              "size_pt": 16.0,
+              "strikethrough": false,
+              "underline": false,
+              "valign": "top",
+              "weight": "bold",
+              "wrap": "word"
+            },
+            "subtitle": {
+              "align": "left",
+              "color": "#475569",
+              "ea_font_family": null,
+              "font_family": null,
+              "italic": false,
+              "letter_spacing_pt": 0.0,
+              "line_height": 1.350000023841858,
+              "size_pt": 15.0,
+              "strikethrough": false,
+              "underline": false,
+              "valign": "top",
+              "weight": "regular",
+              "wrap": "word"
+            },
+            "table_cell": {
+              "align": "left",
+              "color": null,
+              "ea_font_family": null,
+              "font_family": null,
+              "italic": false,
+              "letter_spacing_pt": 0.0,
+              "line_height": 1.2999999523162842,
+              "size_pt": 12.0,
+              "strikethrough": false,
+              "underline": false,
+              "valign": "top",
+              "weight": "regular",
+              "wrap": "word"
+            },
+            "table_header": {
+              "align": "left",
+              "color": null,
+              "ea_font_family": null,
+              "font_family": null,
+              "italic": false,
+              "letter_spacing_pt": 0.0,
+              "line_height": 1.25,
+              "size_pt": 12.5,
+              "strikethrough": false,
+              "underline": false,
+              "valign": "top",
+              "weight": "bold",
+              "wrap": "word"
+            },
+            "title": {
+              "align": "left",
+              "color": null,
+              "ea_font_family": null,
+              "font_family": null,
+              "italic": false,
+              "letter_spacing_pt": 0.0,
+              "line_height": 1.2000000476837158,
+              "size_pt": 28.0,
+              "strikethrough": false,
+              "underline": false,
+              "valign": "top",
+              "weight": "bold",
+              "wrap": "word"
+            }
+          }
+        }
+      },
+      "type": "object"
+    },
+    "ThemePreset": {
+      "description": "Curated editorial & publication design-system presets (non-generic alternatives to default UI palettes).",
+      "oneOf": [
+        {
+          "const": "nature_academic",
+          "description": "Archival white paper, Nature Publishing Group colorblind-safe ink palette, serif captions.",
+          "type": "string"
+        },
+        {
+          "const": "swiss_editorial",
+          "description": "Warm museum archival stock, stark black ink, Swiss International Red accent, razor hairlines.",
+          "type": "string"
+        },
+        {
+          "const": "linear_obsidian",
+          "description": "Deep carbon obsidian canvas, translucent hairline borders, crisp monospace telemetry.",
+          "type": "string"
+        },
+        {
+          "const": "blueprint_spec",
+          "description": "Architectural drafting paper, CAD charcoal ink, precision magenta redline callouts.",
+          "type": "string"
+        },
+        {
+          "const": "warm_monocle",
+          "description": "Warm sandstone magazine paper, espresso ink, vermilion & forest editorial accents.",
+          "type": "string"
+        }
+      ]
+    },
+    "TrackSize": {
+      "oneOf": [
+        {
+          "enum": [
+            "auto"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "fr": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "fr"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pt": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "pt"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "TypographyDefaults": {
+      "description": "Default text styles for each semantic text role.",
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/TextStyle",
+          "default": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.399999976158142,
+            "size_pt": 13.5,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "regular",
+            "wrap": "word"
+          }
+        },
+        "caption": {
+          "$ref": "#/$defs/TextStyle",
+          "default": {
+            "align": "left",
+            "color": "#475569",
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.2999999523162842,
+            "size_pt": 11.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "regular",
+            "wrap": "word"
+          }
+        },
+        "card_title": {
+          "$ref": "#/$defs/TextStyle",
+          "default": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.25,
+            "size_pt": 16.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "bold",
+            "wrap": "word"
+          }
+        },
+        "subtitle": {
+          "$ref": "#/$defs/TextStyle",
+          "default": {
+            "align": "left",
+            "color": "#475569",
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.350000023841858,
+            "size_pt": 15.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "regular",
+            "wrap": "word"
+          }
+        },
+        "table_cell": {
+          "$ref": "#/$defs/TextStyle",
+          "default": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.2999999523162842,
+            "size_pt": 12.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "regular",
+            "wrap": "word"
+          }
+        },
+        "table_header": {
+          "$ref": "#/$defs/TextStyle",
+          "default": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.25,
+            "size_pt": 12.5,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "bold",
+            "wrap": "word"
+          }
+        },
+        "title": {
+          "$ref": "#/$defs/TextStyle",
+          "default": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.2000000476837158,
+            "size_pt": 28.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "bold",
+            "wrap": "word"
+          }
+        }
+      },
+      "type": "object"
+    },
+    "VerticalAlign": {
+      "enum": [
+        "top",
+        "middle",
+        "bottom"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Compact single-artboard document for 2D vector figures, comparison cards, posters, and UI wireframes.",
+  "properties": {
+    "background": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fill"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "canvas": {
+      "$ref": "#/$defs/Canvas",
+      "default": {
+        "aspect_ratio": "custom",
+        "height_pt": 480.0,
+        "preset": "card",
+        "safe_margin": {
+          "bottom": 24.0,
+          "left": 24.0,
+          "right": 24.0,
+          "top": 24.0
+        },
+        "width_pt": 800.0
+      }
+    },
+    "connectors": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Connector"
+      },
+      "type": "array"
+    },
+    "constraints": {
+      "$ref": "#/$defs/DeckConstraints",
+      "default": {
+        "check_safe_margin": true,
+        "clip_tolerance_pt": 0.5,
+        "density_target_range": [
+          25.0,
+          72.0
+        ],
+        "min_caption_font_pt": 10.0,
+        "min_contrast_large": 3.0,
+        "min_contrast_normal": 4.5,
+        "min_font_pt": 12.0,
+        "min_title_font_pt": 20.0,
+        "overflow_tolerance_pt": 0.5,
+        "overlap_tolerance_pt2": 1.0,
+        "parity_buffer_pct": 0.029999999329447746
+      }
+    },
+    "id": {
+      "default": "figure-1",
+      "type": "string"
+    },
+    "layout": {
+      "$ref": "#/$defs/ContainerLayout",
+      "default": {
+        "align_items": "stretch",
+        "columns": [],
+        "gap_pt": 16.0,
+        "justify_content": "start",
+        "mode": "column",
+        "row_gap_pt": null
+      }
+    },
+    "locale": {
+      "default": "zh-CN",
+      "type": "string"
+    },
+    "nodes": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Node"
+      },
+      "type": "array"
+    },
+    "pattern": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SurfacePattern"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "schema_version": {
+      "default": "0.2.0",
+      "type": "string"
+    },
+    "theme": {
+      "$ref": "#/$defs/Theme",
+      "default": {
+        "accent": "#2563EB",
+        "background": "#F8FAFC",
+        "border": "#CBD5E1",
+        "ea_font": "Noto Sans SC",
+        "fonts": {
+          "cjk_fallbacks": [],
+          "dirs": [],
+          "latin_fallbacks": []
+        },
+        "latin_font": "Inter",
+        "surface": "#FFFFFF",
+        "text_muted": "#475569",
+        "text_primary": "#0F172A",
+        "typography": {
+          "body": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.399999976158142,
+            "size_pt": 13.5,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "regular",
+            "wrap": "word"
+          },
+          "caption": {
+            "align": "left",
+            "color": "#475569",
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.2999999523162842,
+            "size_pt": 11.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "regular",
+            "wrap": "word"
+          },
+          "card_title": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.25,
+            "size_pt": 16.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "bold",
+            "wrap": "word"
+          },
+          "subtitle": {
+            "align": "left",
+            "color": "#475569",
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.350000023841858,
+            "size_pt": 15.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "regular",
+            "wrap": "word"
+          },
+          "table_cell": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.2999999523162842,
+            "size_pt": 12.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "regular",
+            "wrap": "word"
+          },
+          "table_header": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.25,
+            "size_pt": 12.5,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "bold",
+            "wrap": "word"
+          },
+          "title": {
+            "align": "left",
+            "color": null,
+            "ea_font_family": null,
+            "font_family": null,
+            "italic": false,
+            "letter_spacing_pt": 0.0,
+            "line_height": 1.2000000476837158,
+            "size_pt": 28.0,
+            "strikethrough": false,
+            "underline": false,
+            "valign": "top",
+            "weight": "bold",
+            "wrap": "word"
+          }
+        }
+      }
+    },
+    "title": {
+      "default": "Untitled Presentation",
+      "type": "string"
+    }
+  },
+  "title": "Figure",
+  "type": "object"
+}

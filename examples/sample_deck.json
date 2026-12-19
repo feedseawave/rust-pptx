@@ -1,0 +1,361 @@
+{
+  "schema_version": "0.1.0",
+  "meta": {
+    "title": "rust-pptx v0.1 Architecture & Critique Demo",
+    "author": "Architecture Team",
+    "locale": "zh-CN"
+  },
+  "canvas": {
+    "width_pt": 960,
+    "height_pt": 540,
+    "aspect_ratio": "16:9",
+    "safe_margin": { "top": 36, "right": 48, "bottom": 36, "left": 56 }
+  },
+  "theme": {
+    "background": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "text_primary": "#0F172A",
+    "text_muted": "#475569",
+    "accent": "#2563EB",
+    "border": "#CBD5E1",
+    "latin_font": "Inter",
+    "ea_font": "Noto Sans SC",
+    "fonts": {
+      "latin_fallbacks": ["Segoe UI", "Arial", "Liberation Sans", "DejaVu Sans"],
+      "cjk_fallbacks": ["Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC"]
+    }
+  },
+  "constraints": {
+    "min_font_pt": 12.0,
+    "min_caption_font_pt": 10.0,
+    "min_title_font_pt": 20.0,
+    "min_contrast_normal": 4.5,
+    "min_contrast_large": 3.0,
+    "density_target_range": [20.0, 75.0]
+  },
+  "slides": [
+    {
+      "id": "slide-01-overview",
+      "title": "一核两出架构总览",
+      "layout": { "mode": "column", "gap_pt": 14 },
+      "notes": "展示统一 Layout IR 到 PNG 预览与原生 PPTX 的单核管线。",
+      "nodes": [
+        {
+          "id": "s1-left-bar",
+          "z_index": -10,
+          "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 0, "y_pt": 0 },
+          "width": { "pt": 10 },
+          "height": { "pt": 540 },
+          "style": { "fill": "#2563EB" },
+          "constraints": { "bleed": true, "allow_overlap": true },
+          "kind": { "type": "decor", "role": "background", "shape": "rect" }
+        },
+        {
+          "id": "s1-badge",
+          "z_index": 5,
+          "placement": { "mode": "absolute", "anchor": "safe_area", "x_pt": 720, "y_pt": 4 },
+          "width": { "pt": 136 },
+          "height": { "pt": 24 },
+          "style": {
+            "fill": "#DBEAFE",
+            "padding": { "top": 4, "right": 10, "bottom": 4, "left": 10 }
+          },
+          "kind": {
+            "type": "decor",
+            "role": "badge",
+            "shape": "pill",
+            "label": "v0.1 ARCHITECTURE",
+            "text_style": { "size_pt": 10, "weight": "bold", "color": "#1E40AF", "align": "center", "valign": "middle" }
+          }
+        },
+        {
+          "id": "s1-title",
+          "width": { "pt": 700 },
+          "kind": {
+            "type": "title",
+            "text": "rust-pptx：原生可编辑 PPTX 排版引擎"
+          }
+        },
+        {
+          "id": "s1-subtitle",
+          "kind": {
+            "type": "subtitle",
+            "text": "一核两出（Single Layout Core → PNG Preview + OOXML）与 --critique 结构化审稿闭环"
+          }
+        },
+        {
+          "id": "s1-divider",
+          "height": { "pt": 2 },
+          "style": { "fill": "#CBD5E1" },
+          "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+        },
+        {
+          "id": "s1-cards",
+          "kind": {
+            "type": "cards",
+            "columns": 3,
+            "gap_pt": 16,
+            "children": [
+              {
+                "id": "s1-card-core",
+                "kind": {
+                  "type": "container",
+                  "layout": { "mode": "column", "gap_pt": 8 },
+                  "children": [
+                    {
+                      "id": "s1-card-core-h",
+                      "kind": {
+                        "type": "body",
+                        "role": "card_title",
+                        "text": "01 · 布局与度量单核",
+                        "text_style": { "color": "#1E40AF" }
+                      }
+                    },
+                    {
+                      "id": "s1-card-core-b",
+                      "kind": {
+                        "type": "body",
+                        "text": "基于 taffy Flex/Grid 计算 pt 坐标，结合 cosmic-text 显式字体目录与中英混排回退，输出生效字体清单。"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "s1-card-out",
+                "kind": {
+                  "type": "container",
+                  "layout": { "mode": "column", "gap_pt": 8 },
+                  "children": [
+                    {
+                      "id": "s1-card-out-h",
+                      "kind": {
+                        "type": "body",
+                        "role": "card_title",
+                        "text": "02 · 毫秒预览与原生导出",
+                        "text_style": { "color": "#1E40AF" }
+                      }
+                    },
+                    {
+                      "id": "s1-card-out-b",
+                      "kind": {
+                        "type": "body",
+                        "text": "tiny-skia 复用同一 SwashCache 光栅化预览；OOXML 采用模板克隆与增量写入，保留母版、主题与媒体。"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "s1-card-loop",
+                "kind": {
+                  "type": "container",
+                  "layout": { "mode": "column", "gap_pt": 8 },
+                  "children": [
+                    {
+                      "id": "s1-card-loop-h",
+                      "kind": {
+                        "type": "body",
+                        "role": "card_title",
+                        "text": "03 · --critique 审稿闭环",
+                        "text_style": { "color": "#1E40AF" }
+                      }
+                    },
+                    {
+                      "id": "s1-card-loop-b",
+                      "kind": {
+                        "type": "body",
+                        "text": "自动检测溢出、重叠、裁边、字号过小、低对比度与密度过高，生成受控 PatchOp 驱动迭代收敛。"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "s1-bottom-row",
+          "flex_grow": 1,
+          "kind": {
+            "type": "container",
+            "layout": {
+              "mode": "grid",
+              "gap_pt": 16,
+              "columns": [{ "fr": 1.2 }, { "fr": 0.8 }]
+            },
+            "children": [
+              {
+                "id": "s1-table",
+                "kind": {
+                  "type": "table",
+                  "columns": [
+                    { "width": { "pt": 110 }, "align": "left" },
+                    { "width": { "fr": 1.0 }, "align": "left" },
+                    { "width": { "pt": 110 }, "align": "center" }
+                  ],
+                  "headers": ["层级", "核心技术栈", "v0.1 状态"],
+                  "rows": [
+                    ["布局层", "taffy 0.17 (Flex/Grid + 语义节点)", "已实现"],
+                    ["度量层", "cosmic-text 0.19 (显式目录/回退)", "已实现"],
+                    ["预览层", "tiny-skia 0.12 (毫秒级 PNG)", "已实现"],
+                    ["导出层", "zip 9.10 + quick-xml 增量 OOXML", "已实现"]
+                  ],
+                  "header_fill": "#E2E8F0",
+                  "zebra_fill": "#F8FAFC"
+                }
+              },
+              {
+                "id": "s1-chart",
+                "height": { "pt": 158 },
+                "kind": {
+                  "type": "chart_slot",
+                  "title": "端到端构建耗时分布",
+                  "chart_kind": "bar",
+                  "data_ref": "bench/build_latency_ms",
+                  "caption": "示意图占位（v0.2 接入原生 <c:chart>）"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "slide-02-overflow",
+      "title": "审稿闭环演示（故意溢出）",
+      "layout": { "mode": "column", "gap_pt": 14 },
+      "notes": "此页故意将过多条目放入固定高度的文本框，以触发 TEXT_OVERFLOW、FONT_TOO_SMALL 和 LOW_CONTRAST。",
+      "nodes": [
+        {
+          "id": "s2-left-bar",
+          "z_index": -10,
+          "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 0, "y_pt": 0 },
+          "width": { "pt": 10 },
+          "height": { "pt": 540 },
+          "style": { "fill": "#DC2626" },
+          "constraints": { "bleed": true, "allow_overlap": true },
+          "kind": { "type": "decor", "role": "background", "shape": "rect" }
+        },
+        {
+          "id": "s2-title",
+          "kind": {
+            "type": "title",
+            "text": "审稿闭环测试页：故意制造的文本溢出"
+          }
+        },
+        {
+          "id": "s2-subtitle",
+          "kind": {
+            "type": "subtitle",
+            "text": "右侧固定高度文本框（height = 145 pt）中塞入 15.5 pt 长列表，运行 --critique 精确报告 overflow_pt"
+          }
+        },
+        {
+          "id": "s2-split",
+          "kind": {
+            "type": "cards",
+            "columns": 2,
+            "gap_pt": 20,
+            "children": [
+              {
+                "id": "s2-card-ok",
+                "height": { "pt": 230 },
+                "kind": {
+                  "type": "container",
+                  "layout": { "mode": "column", "gap_pt": 10 },
+                  "children": [
+                    {
+                      "id": "s2-ok-h",
+                      "kind": {
+                        "type": "body",
+                        "role": "card_title",
+                        "text": "对照组（正常容量）"
+                      }
+                    },
+                    {
+                      "id": "s2-ok-list",
+                      "kind": {
+                        "type": "bullet_list",
+                        "marker": "disc",
+                        "items": [
+                          "内部统一使用 pt（1 pt = 12,700 EMU）。",
+                          "显式禁用 PowerPoint <a:noAutofit/> 隐式缩字。",
+                          "所有文本在 taffy 求解后的真实宽度下二次度量。"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "s2-card-overflow",
+                "height": { "pt": 230 },
+                "constraints": { "lock_size": true },
+                "kind": {
+                  "type": "container",
+                  "layout": { "mode": "column", "gap_pt": 8 },
+                  "children": [
+                    {
+                      "id": "s2-ov-h",
+                      "kind": {
+                        "type": "body",
+                        "role": "card_title",
+                        "text": "故障组（固定高度 145 pt 溢出）",
+                        "text_style": { "color": "#B91C1C" }
+                      }
+                    },
+                    {
+                      "id": "s2-ov-list",
+                      "height": { "pt": 145 },
+                      "constraints": { "lock_size": true, "min_font_pt": 12.0 },
+                      "kind": {
+                        "type": "bullet_list",
+                        "marker": "numbered",
+                        "item_gap_pt": 8,
+                        "indent_pt": 20,
+                        "text_style": { "size_pt": 15.5, "line_height": 1.45 },
+                        "items": [
+                          "第一条：模板克隆优先透传 slideMaster、slideLayout、theme 与嵌入式媒体部件，绝不丢失企业 VI。",
+                          "第二条：z_index 决定 tiny-skia 绘制顺序与 OOXML <p:spTree> 写入顺序，避免跨端遮挡错位。",
+                          "第三条：中英混排按 Unicode script 拆分为 <a:latin> 与 <a:ea> 双字体，并在构建后打印生效字体清单。",
+                          "第四条：当文本溢出且已触达 min_font_pt 下限时，引擎停止自动缩字并把 overflow_pt 交还给上游改写文案。",
+                          "第五条：这是一条额外追加的超长说明，用来确保在 145 pt 的固定容器高度内稳定产生显著的垂直溢出，便于验证 --critique 与红色叠加预览。"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "s2-low-contrast-pill",
+          "width": { "pt": 230 },
+          "height": { "pt": 28 },
+          "style": {
+            "fill": "#E2E8F0",
+            "padding": { "top": 5, "right": 12, "bottom": 5, "left": 12 }
+          },
+          "kind": {
+            "type": "decor",
+            "role": "badge",
+            "shape": "pill",
+            "label": "故意低对比度标签 (LOW_CONTRAST)",
+            "text_style": { "size_pt": 11, "color": "#CBD5E1", "align": "center", "valign": "middle" }
+          }
+        },
+        {
+          "id": "s2-tiny-footnote",
+          "kind": {
+            "type": "body",
+            "role": "footnote",
+            "text": "故意设置 8.0 pt 的过小脚注，用于触发 FONT_TOO_SMALL（min_caption_font_pt = 10.0 pt）。",
+            "text_style": { "size_pt": 8.0, "color": "#475569" }
+          }
+        }
+      ]
+    }
+  ]
+}

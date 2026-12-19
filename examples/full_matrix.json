@@ -1,0 +1,244 @@
+{
+  "schema_version": "0.2.0",
+  "meta": {
+    "title": "rust-pptx Full Feature Matrix",
+    "author": "QA Suite",
+    "locale": "zh-CN"
+  },
+  "canvas": {
+    "width_pt": 960,
+    "height_pt": 540,
+    "aspect_ratio": "16:9",
+    "safe_margin": { "top": 28, "right": 36, "bottom": 28, "left": 36 }
+  },
+  "theme": {
+    "background": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "text_primary": "#0F172A",
+    "text_muted": "#475569",
+    "accent": "#2563EB",
+    "border": "#CBD5E1",
+    "latin_font": "Segoe UI",
+    "ea_font": "Microsoft YaHei"
+  },
+  "constraints": {
+    "density_target_range": [15.0, 88.0],
+    "check_safe_margin": true
+  },
+  "line_spacing_mode": "exact_pt",
+  "slides": [
+    {
+      "id": "shapes",
+      "title": "14 种形状、旋转、渐变与描边",
+      "transition": { "kind": "fade", "duration_ms": 350 },
+      "notes": "全特性矩阵第 1 页：覆盖全部 14 种 DecorShape、旋转、虚线描边、半透明、阴影与线性渐变。",
+      "footer": "Full Matrix · {{slide}}/{{total}}",
+      "show_slide_number": true,
+      "layout": { "mode": "column", "gap_pt": 12 },
+      "nodes": [
+        { "id": "sh-title", "kind": { "type": "title", "text": "14 种 DecorShape 与样式矩阵" } },
+        {
+          "id": "sh-grid",
+          "flex_grow": 1,
+          "kind": {
+            "type": "container",
+            "layout": {
+              "mode": "grid",
+              "gap_pt": 14,
+              "columns": [{ "fr": 1 }, { "fr": 1 }, { "fr": 1 }, { "fr": 1 }, { "fr": 1 }]
+            },
+            "children": [
+              { "id": "d-rect", "height": { "pt": 84 }, "style": { "fill": "#DBEAFE", "stroke": { "color": "#2563EB", "width_pt": 1.5, "dashed": false }, "shadow": { "offset_x_pt": 2, "offset_y_pt": 3, "blur_pt": 6, "color": "#0F172A24" } }, "kind": { "type": "decor", "shape": "rect", "label": "rect", "text_style": { "size_pt": 12, "align": "center", "valign": "middle" } } },
+              { "id": "d-rrect", "height": { "pt": 84 }, "style": { "fill": "#DCFCE7", "stroke": { "color": "#16A34A", "width_pt": 1.5, "dashed": true }, "radius_pt": 14 }, "kind": { "type": "decor", "shape": "round_rect", "label": "round_rect", "text_style": { "size_pt": 12, "align": "center", "valign": "middle" } } },
+              { "id": "d-pill", "height": { "pt": 84 }, "style": { "fill": "#2563EB", "opacity": 0.9 }, "kind": { "type": "decor", "shape": "pill", "label": "pill", "text_style": { "size_pt": 12, "color": "#FFFFFF", "align": "center", "valign": "middle" } } },
+              { "id": "d-ellipse", "height": { "pt": 84 }, "style": { "fill": { "gradient": { "angle_deg": 45, "stops": [{ "pos": 0.0, "color": "#38BDF8" }, { "pos": 1.0, "color": "#818CF8" }] } } }, "kind": { "type": "decor", "shape": "ellipse", "label": "ellipse", "text_style": { "size_pt": 12, "color": "#0F172A", "weight": "bold", "align": "center", "valign": "middle" } } },
+              { "id": "d-tri", "height": { "pt": 84 }, "style": { "fill": "#FEF3C7", "stroke": { "color": "#D97706", "width_pt": 1.5 }, "rotation_deg": 12 }, "kind": { "type": "decor", "shape": "triangle", "label": "triangle", "text_style": { "size_pt": 11, "align": "center", "valign": "bottom" } } },
+              { "id": "d-dia", "height": { "pt": 84 }, "style": { "fill": "#FCE7F3", "stroke": { "color": "#DB2777", "width_pt": 1.5 }, "rotation_deg": -15 }, "kind": { "type": "decor", "shape": "diamond", "label": "diamond", "text_style": { "size_pt": 11, "align": "center", "valign": "middle" } } },
+              { "id": "d-rarrow", "height": { "pt": 84 }, "style": { "fill": "#0EA5E9" }, "kind": { "type": "decor", "shape": "right_arrow", "label": "right_arrow", "text_style": { "size_pt": 11, "color": "#0F172A", "weight": "bold", "align": "center", "valign": "middle" } } },
+              { "id": "d-larrow", "height": { "pt": 84 }, "style": { "fill": "#10B981" }, "kind": { "type": "decor", "shape": "left_arrow", "label": "left_arrow", "text_style": { "size_pt": 11, "color": "#0F172A", "weight": "bold", "align": "center", "valign": "middle" } } },
+              { "id": "d-chev", "height": { "pt": 84 }, "style": { "fill": "#6366F1" }, "kind": { "type": "decor", "shape": "chevron", "label": "chevron", "text_style": { "size_pt": 12, "color": "#FFFFFF", "weight": "bold", "align": "center", "valign": "middle" } } },
+              { "id": "d-star", "height": { "pt": 84 }, "style": { "fill": "#FACC15", "stroke": { "color": "#A16207", "width_pt": 1.2 }, "rotation_deg": 20 }, "kind": { "type": "decor", "shape": "star5", "label": "star5", "text_style": { "size_pt": 10, "align": "center", "valign": "middle" } } },
+              { "id": "d-callout", "height": { "pt": 84 }, "style": { "fill": "#E0E7FF", "stroke": { "color": "#4338CA", "width_pt": 1.2 } }, "kind": { "type": "decor", "shape": "callout", "label": "callout", "text_style": { "size_pt": 12, "align": "center", "valign": "middle" } } },
+              { "id": "d-lineh", "height": { "pt": 24 }, "style": { "stroke": { "color": "#EF4444", "width_pt": 3.0, "dashed": true } }, "kind": { "type": "decor", "role": "divider", "shape": "line_h" } },
+              { "id": "d-linev", "height": { "pt": 84 }, "style": { "stroke": { "color": "#0F172A", "width_pt": 2.5, "dashed": false } }, "kind": { "type": "decor", "role": "divider", "shape": "line_v" } },
+              { "id": "d-svg", "height": { "pt": 84 }, "style": { "opacity": 0.85 }, "kind": { "type": "decor", "shape": "svg", "svg_path": "assets/logo.svg" } },
+              { "id": "d-rot-text", "height": { "pt": 84 }, "style": { "fill": "#F1F5F9", "stroke": { "color": "#64748B", "width_pt": 1.0 }, "rotation_deg": -8, "radius_pt": 8 }, "kind": { "type": "decor", "shape": "round_rect", "label": "rot -8°", "text_style": { "size_pt": 12, "align": "center", "valign": "middle" } } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "charts-all",
+      "title": "全部 7 类图表与堆叠/负值",
+      "transition": { "kind": "wipe", "duration_ms": 400 },
+      "footer": "Full Matrix · {{slide}}/{{total}}",
+      "show_slide_number": true,
+      "layout": { "mode": "column", "gap_pt": 10 },
+      "nodes": [
+        { "id": "ca-title", "kind": { "type": "title", "text": "全部 7 类原生图表（内嵌 .xlsx）" } },
+        {
+          "id": "ca-grid",
+          "flex_grow": 1,
+          "kind": {
+            "type": "container",
+            "layout": {
+              "mode": "grid",
+              "gap_pt": 10,
+              "columns": [{ "fr": 1 }, { "fr": 1 }, { "fr": 1 }, { "fr": 1 }]
+            },
+            "children": [
+              { "id": "c-bar-stack", "height": { "pt": 195 }, "kind": { "type": "chart_slot", "title": "Bar (Stacked)", "chart_kind": "bar", "caption": "k-scale", "data": { "categories": ["Q1", "Q2", "Q3"], "series": [{ "name": "A", "values": [12000, 15000, 18000] }, { "name": "B", "values": [8000, 11000, 9500] }], "stacked": true, "show_legend": true } } },
+              { "id": "c-bar-neg", "height": { "pt": 195 }, "kind": { "type": "chart_slot", "title": "Bar (Negative)", "chart_kind": "bar", "data": { "categories": ["W1", "W2", "W3"], "series": [{ "name": "Delta", "values": [-25.5, 40.2, -10.0], "color": "#EF4444" }], "show_legend": false, "show_values": true } } },
+              { "id": "c-line", "height": { "pt": 195 }, "kind": { "type": "chart_slot", "title": "Line", "chart_kind": "line", "data": { "categories": ["T1", "T2", "T3", "T4"], "series": [{ "name": "S1", "values": [10, 22, 18, 35] }, { "name": "S2", "values": [8, 15, 29, 31] }], "show_legend": true } } },
+              { "id": "c-area", "height": { "pt": 195 }, "kind": { "type": "chart_slot", "title": "Area (Stacked)", "chart_kind": "area", "data": { "categories": ["M1", "M2", "M3"], "series": [{ "name": "In", "values": [1.2e6, 1.8e6, 2.4e6] }, { "name": "Out", "values": [0.6e6, 0.9e6, 1.1e6] }], "stacked": true, "show_legend": true } } },
+              { "id": "c-pie", "height": { "pt": 195 }, "kind": { "type": "chart_slot", "title": "Pie", "chart_kind": "pie", "data": { "categories": ["东", "南", "西", "北"], "series": [{ "name": "区", "values": [40, 30, 20, 10] }], "show_legend": true, "show_values": true } } },
+              { "id": "c-donut", "height": { "pt": 195 }, "kind": { "type": "chart_slot", "title": "Doughnut", "chart_kind": "doughnut", "data": { "categories": ["OK", "Warn"], "series": [{ "name": "率", "values": [88, 12] }], "show_legend": true, "show_values": true } } },
+              { "id": "c-scatter", "height": { "pt": 195 }, "kind": { "type": "chart_slot", "title": "Scatter", "chart_kind": "scatter", "data": { "categories": ["1", "2", "3", "4", "5"], "series": [{ "name": "P", "values": [12, 34, 21, 48, 39], "color": "#8B5CF6" }], "show_legend": false } } },
+              { "id": "c-combo", "height": { "pt": 195 }, "kind": { "type": "chart_slot", "title": "Combo", "chart_kind": "combo", "data": { "categories": ["J", "F", "M"], "series": [{ "name": "Vol", "values": [50, 70, 65] }, { "name": "Ref", "values": [40, 55, 60] }], "show_legend": true } } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "media-text",
+      "title": "图片裁剪、富文本与全项目符号",
+      "transition": { "kind": "push", "duration_ms": 350 },
+      "footer": "Full Matrix · {{slide}}/{{total}}",
+      "show_slide_number": true,
+      "layout": { "mode": "column", "gap_pt": 14 },
+      "nodes": [
+        { "id": "mt-title", "kind": { "type": "title", "text": "JPEG/PNG/SVG 与富文本行内样式" } },
+        {
+          "id": "mt-imgs",
+          "height": { "pt": 130 },
+          "kind": {
+            "type": "container",
+            "layout": { "mode": "grid", "gap_pt": 16, "columns": [{ "fr": 1 }, { "fr": 1 }, { "fr": 1 }, { "fr": 1 }] },
+            "children": [
+              { "id": "img-jpg-contain", "height": { "pt": 120 }, "style": { "fill": "#E2E8F0", "radius_pt": 10 }, "kind": { "type": "image", "src": "assets/photo.jpg", "fit": "contain", "alt": "JPEG contain" } },
+              { "id": "img-jpg-cover", "height": { "pt": 120 }, "style": { "radius_pt": 14 }, "kind": { "type": "image", "src": "assets/photo.jpg", "fit": "cover", "alt": "JPEG cover" } },
+              { "id": "img-png-stretch", "height": { "pt": 120 }, "style": { "fill": "#F1F5F9", "stroke": { "color": "#CBD5E1", "width_pt": 1 } }, "kind": { "type": "image", "src": "assets/badge.png", "fit": "stretch", "alt": "PNG stretch" } },
+              { "id": "img-svg-contain", "height": { "pt": 120 }, "kind": { "type": "image", "src": "assets/logo.svg", "fit": "contain", "alt": "SVG contain" } }
+            ]
+          }
+        },
+        {
+          "id": "mt-rich",
+          "kind": {
+            "type": "body",
+            "runs": [
+              { "text": "粗体 ", "bold": true },
+              { "text": "斜体 ", "italic": true },
+              { "text": "下划线 ", "underline": true },
+              { "text": "删除线 ", "strikethrough": true, "color": "#B91C1C" },
+              { "text": "荧光高亮", "highlight": "#FEF08A", "color": "#0F172A" },
+              { "text": " · 大字 ", "size_pt": 18, "bold": true },
+              { "text": "外链", "link": "https://example.com", "color": "#1D4ED8" },
+              { "text": " · " },
+              { "text": "返回第1页", "link": "#shapes", "color": "#1D4ED8" }
+            ]
+          }
+        },
+        {
+          "id": "mt-bullets",
+          "kind": {
+            "type": "bullet_list",
+            "marker": "disc",
+            "item_gap_pt": 5,
+            "indent_pt": 18,
+            "items": [
+              "Level 0 disc 项目",
+              { "text": "Level 1 嵌套圆圈", "level": 1 },
+              { "text": "Level 2 嵌套项目", "level": 2 },
+              { "text": "Dash 破折号", "marker": "dash" },
+              { "text": "Numbered 编号 1", "marker": "numbered" },
+              { "text": "Numbered 编号 2", "marker": "numbered" },
+              { "text": "Check 矢量勾号", "marker": "check" },
+              { "text": "None 无符号缩进", "marker": "none", "level": 1 }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "dark-card-replace",
+      "title": "暗底白卡链接与跨 Run 替换",
+      "background": "#0F172A",
+      "transition": { "kind": "cut", "duration_ms": 100 },
+      "layout": { "mode": "column", "gap_pt": 18, "justify_content": "center" },
+      "nodes": [
+        {
+          "id": "dc-title",
+          "kind": {
+            "type": "title",
+            "runs": [
+              { "text": "暗底白卡 + 跨 Run 变量：", "color": "#FFFFFF", "bold": true },
+              { "text": "{{", "color": "#7DD3FC", "bold": true },
+              { "text": "project", "color": "#FDE68A", "bold": true },
+              { "text": "}}", "color": "#7DD3FC", "bold": true }
+            ]
+          }
+        },
+        {
+          "id": "dc-white-card",
+          "width": { "pt": 520 },
+          "style": { "fill": "#FFFFFF", "radius_pt": 10, "padding": { "top": 18, "right": 20, "bottom": 18, "left": 20 } },
+          "kind": {
+            "type": "container",
+            "layout": { "mode": "column", "gap_pt": 8 },
+            "children": [
+              {
+                "id": "dc-card-link",
+                "kind": {
+                  "type": "body",
+                  "runs": [
+                    { "text": "白卡内超链接必须保持深色可读：", "color": "#0F172A" },
+                    { "text": "查看示例站点", "color": "#1D4ED8", "link": "https://example.com" }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "hidden-cards",
+      "title": "隐藏页、Cards 与斑马纹表格",
+      "hidden": true,
+      "transition": { "kind": "none", "duration_ms": 0 },
+      "layout": { "mode": "column", "gap_pt": 14 },
+      "nodes": [
+        { "id": "hc-title", "kind": { "type": "title", "text": "隐藏页（show=0）+ Cards + 斑马纹表" } },
+        {
+          "id": "hc-cards",
+          "kind": {
+            "type": "cards",
+            "columns": 2,
+            "gap_pt": 16,
+            "card_style": { "fill": "#FFFFFF", "stroke": { "color": "#CBD5E1", "width_pt": 1 }, "radius_pt": 8, "padding": { "top": 12, "right": 14, "bottom": 12, "left": 14 } },
+            "children": [
+              { "id": "hc-c1", "kind": { "type": "body", "text": "卡片 A：{{project}} 自动卡片容器" } },
+              { "id": "hc-c2", "kind": { "type": "body", "text": "卡片 B：支持斑马纹与行列合并" } }
+            ]
+          }
+        },
+        {
+          "id": "hc-tbl",
+          "kind": {
+            "type": "table",
+            "headers": ["列1", "列2", "列3"],
+            "zebra_fill": "#F1F5F9",
+            "rows": [
+              [{ "text": "合并2行", "row_span": 2, "valign": "middle", "align": "center" }, "R1C2", "R1C3"],
+              ["", "R2C2", "R2C3"],
+              [{ "text": "合并2列", "col_span": 2, "align": "center" }, "", "R3C3"]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

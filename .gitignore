@@ -1,0 +1,10 @@
+/target
+/out
+**/*.rs.bk
+*.pdb
+*.profraw
+*.profdata
+.env
+.env.*
+.DS_Store
+Thumbs.db

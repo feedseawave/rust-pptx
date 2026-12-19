@@ -1,0 +1,285 @@
+{
+  "schema_version": "0.2.0",
+  "id": "linear-vector-benchmark",
+  "title": "ANN Vector Index Telemetry — 10M × 768d Benchmark",
+  "locale": "zh-CN",
+  "canvas": {
+    "width_pt": 640,
+    "height_pt": 416,
+    "safe_margin": { "top": 22, "right": 26, "bottom": 22, "left": 26 }
+  },
+  "theme": {
+    "preset": "linear_obsidian",
+    "latin_font": "Segoe UI",
+    "ea_font": "DengXian"
+  },
+  "constraints": {
+    "min_font_pt": 8.0,
+    "min_caption_font_pt": 7.5,
+    "min_title_font_pt": 16.0,
+    "min_contrast_normal": 4.5,
+    "min_contrast_large": 3.0,
+    "check_safe_margin": false,
+    "density_target_range": [12.0, 92.0]
+  },
+  "background": {
+    "radial": {
+      "cx": 0.16,
+      "cy": 0.08,
+      "radius": 0.82,
+      "stops": [
+        { "pos": 0.0, "color": "#1A2238" },
+        { "pos": 0.45, "color": "#0D1017" },
+        { "pos": 1.0, "color": "#08090C" }
+      ]
+    }
+  },
+  "pattern": {
+    "kind": "dot_grid",
+    "spacing_pt": 20,
+    "radius_pt": 0.65,
+    "color": "#FFFFFF14"
+  },
+  "nodes": [
+    {
+      "id": "kicker",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 22 },
+      "width": { "pt": 420 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "SYSTEMS TELEMETRY · 10M × 768D CORPUS · RECALL@10 ≥ 0.95",
+        "text_style": {
+          "font_family": "Consolas",
+          "size_pt": 8.0,
+          "weight": "bold",
+          "letter_spacing_pt": 1.5,
+          "color": "#8B95B2"
+        }
+      }
+    },
+    {
+      "id": "hw-tag",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 462, "y_pt": 22 },
+      "width": { "pt": 150 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "EPYC 9654 · NVMe RAID-0",
+        "text_style": {
+          "font_family": "Consolas",
+          "size_pt": 8.0,
+          "align": "right",
+          "color": "#8B95B2"
+        }
+      }
+    },
+    {
+      "id": "title",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 40 },
+      "width": { "pt": 584 },
+      "height": { "pt": 30 },
+      "kind": {
+        "type": "title",
+        "text": "向量检索索引引擎 P99 延迟与内存占用基准",
+        "text_style": {
+          "font_family": "Segoe UI",
+          "ea_font_family": "DengXian",
+          "size_pt": 20.5,
+          "weight": "bold",
+          "letter_spacing_pt": -0.3,
+          "color": "#F8FAFC"
+        }
+      }
+    },
+    {
+      "id": "hdr-rule",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 78 },
+      "width": { "pt": 584 },
+      "height": { "pt": 1 },
+      "style": { "stroke": { "color": "#232838", "width_pt": 0.75 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+    },
+
+    {
+      "id": "kpi-1",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 92 },
+      "width": { "pt": 184 },
+      "height": { "pt": 74 },
+      "style": {
+        "fill": "#10131C",
+        "stroke": { "color": "#202636", "width_pt": 0.75 },
+        "borders": { "top": { "color": "#6366F1", "width_pt": 2.0 } },
+        "radius_pt": 2,
+        "shadow": { "offset_x_pt": 0, "offset_y_pt": 8, "blur_pt": 18, "color": "#00000055" },
+        "padding": { "top": 12, "right": 14, "bottom": 10, "left": 14 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "body",
+        "runs": [
+          { "text": "P99 QUERY LATENCY\n", "font_family": "Consolas", "size_pt": 8.0, "color": "#94A3B8" },
+          { "text": "0.84", "font_family": "Consolas", "size_pt": 26.0, "bold": true, "color": "#F8FAFC" },
+          { "text": " ms\n", "font_family": "Consolas", "size_pt": 11.0, "color": "#818CF8" },
+          { "text": "DiskANN-V2 · 2.6× faster than HNSW", "font_family": "Segoe UI", "size_pt": 8.0, "color": "#94A3B8" }
+        ],
+        "text_style": { "line_height": 1.24 }
+      }
+    },
+    {
+      "id": "kpi-2",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 228, "y_pt": 92 },
+      "width": { "pt": 184 },
+      "height": { "pt": 74 },
+      "style": {
+        "fill": "#10131C",
+        "stroke": { "color": "#202636", "width_pt": 0.75 },
+        "borders": { "top": { "color": "#38BDF8", "width_pt": 2.0 } },
+        "radius_pt": 2,
+        "shadow": { "offset_x_pt": 0, "offset_y_pt": 8, "blur_pt": 18, "color": "#00000055" },
+        "padding": { "top": 12, "right": 14, "bottom": 10, "left": 14 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "body",
+        "runs": [
+          { "text": "DRAM FOOTPRINT\n", "font_family": "Consolas", "size_pt": 8.0, "color": "#94A3B8" },
+          { "text": "6.8", "font_family": "Consolas", "size_pt": 26.0, "bold": true, "color": "#F8FAFC" },
+          { "text": " GiB\n", "font_family": "Consolas", "size_pt": 11.0, "color": "#38BDF8" },
+          { "text": "4.1× lower vs. in-memory HNSW-SQ8", "font_family": "Segoe UI", "size_pt": 8.0, "color": "#94A3B8" }
+        ],
+        "text_style": { "line_height": 1.24 }
+      }
+    },
+    {
+      "id": "kpi-3",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 428, "y_pt": 92 },
+      "width": { "pt": 184 },
+      "height": { "pt": 74 },
+      "style": {
+        "fill": "#10131C",
+        "stroke": { "color": "#202636", "width_pt": 0.75 },
+        "borders": { "top": { "color": "#94A3B8", "width_pt": 2.0 } },
+        "radius_pt": 2,
+        "shadow": { "offset_x_pt": 0, "offset_y_pt": 8, "blur_pt": 18, "color": "#00000055" },
+        "padding": { "top": 12, "right": 14, "bottom": 10, "left": 14 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "body",
+        "runs": [
+          { "text": "SUSTAINED THROUGHPUT\n", "font_family": "Consolas", "size_pt": 8.0, "color": "#94A3B8" },
+          { "text": "14.2k", "font_family": "Consolas", "size_pt": 26.0, "bold": true, "color": "#F8FAFC" },
+          { "text": " QPS\n", "font_family": "Consolas", "size_pt": 11.0, "color": "#CBD5E1" },
+          { "text": "96.4% Recall@10 · 64 concurrent", "font_family": "Segoe UI", "size_pt": 8.0, "color": "#94A3B8" }
+        ],
+        "text_style": { "line_height": 1.24 }
+      }
+    },
+
+    {
+      "id": "chart-panel",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 184 },
+      "width": { "pt": 284 },
+      "height": { "pt": 196 },
+      "style": {
+        "fill": "#0E1118",
+        "stroke": { "color": "#1E2433", "width_pt": 0.75 },
+        "radius_pt": 3,
+        "padding": { "top": 12, "right": 12, "bottom": 10, "left": 12 }
+      },
+      "kind": {
+        "type": "chart_slot",
+        "title": "P99 Query Latency (ms · lower is better)",
+        "chart_kind": "horizontal_bar",
+        "data_ref": "ann_p99",
+        "data": {
+          "categories": ["DiskANN-V2", "ScaNN-AH", "HNSW-SQ8", "IVF-PQ64"],
+          "minimal_axes": true,
+          "bar_radius_pt": 2.5,
+          "show_values": true,
+          "show_legend": false,
+          "y_min": 0,
+          "y_max": 5.5,
+          "series": [
+            {
+              "name": "P99 (ms)",
+              "values": [0.84, 1.35, 2.18, 4.92]
+            }
+          ]
+        },
+        "caption": "Single-node 10M float32 vectors · Cohere-768d"
+      }
+    },
+
+    {
+      "id": "tbl-title",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 330, "y_pt": 194 },
+      "width": { "pt": 282 },
+      "height": { "pt": 16 },
+      "kind": {
+        "type": "body",
+        "role": "card_title",
+        "text": "Index Engine Telemetry Matrix",
+        "text_style": { "font_family": "Segoe UI", "size_pt": 11.0, "weight": "semi_bold", "color": "#F1F5F9" }
+      }
+    },
+    {
+      "id": "tbl-bench",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 330, "y_pt": 210 },
+      "width": { "pt": 282 },
+      "height": { "pt": 170 },
+      "kind": {
+        "type": "table",
+        "grid_lines": "horizontal",
+        "headers": ["Engine", "QPS", "RAM", "Recall"],
+        "columns": [
+          { "width": { "fr": 1.6 }, "align": "left" },
+          { "width": { "fr": 1.0 }, "align": "right" },
+          { "width": { "fr": 1.0 }, "align": "right" },
+          { "width": { "fr": 1.0 }, "align": "right" }
+        ],
+        "header_fill": "#00000000",
+        "border_color": "#2A3142",
+        "header_text_style": {
+          "font_family": "Consolas",
+          "size_pt": 8.0,
+          "weight": "bold",
+          "color": "#8B95B2"
+        },
+        "cell_text_style": {
+          "font_family": "Consolas",
+          "size_pt": 8.6,
+          "color": "#CBD5E1"
+        },
+        "cell_padding": { "top": 8, "right": 6, "bottom": 8, "left": 4 },
+        "rows": [
+          [
+            { "text": "DiskANN-V2", "text_style": { "weight": "bold", "color": "#818CF8" } },
+            { "text": "14,200", "text_style": { "weight": "bold", "color": "#F8FAFC" } },
+            { "text": "6.8 GiB", "text_style": { "weight": "bold", "color": "#38BDF8" } },
+            { "text": "0.964", "text_style": { "weight": "bold", "color": "#F8FAFC" } }
+          ],
+          ["ScaNN-AH", "11,450", "14.2 GiB", "0.958"],
+          ["HNSW-SQ8", "9,820", "27.9 GiB", "0.961"],
+          ["IVF-PQ64", "4,110", "5.4 GiB", "0.951"]
+        ]
+      }
+    },
+
+    {
+      "id": "foot-note",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 392 },
+      "width": { "pt": 584 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "footnote",
+        "text": "BENCHMARK SUITE v2.4 · 100k warm-up queries · Direct-IO io_uring async reads · P99 measured end-to-end",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.6, "color": "#94A3B8" }
+      }
+    }
+  ]
+}

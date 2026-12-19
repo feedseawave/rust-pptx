@@ -1,0 +1,628 @@
+{
+  "$defs": {
+    "ClipBoundary": {
+      "enum": [
+        "canvas",
+        "safe_margin"
+      ],
+      "type": "string"
+    },
+    "CritiqueIssue": {
+      "oneOf": [
+        {
+          "properties": {
+            "axis": {
+              "$ref": "#/$defs/OverflowAxis"
+            },
+            "box_size_pt": {
+              "format": "float",
+              "type": "number"
+            },
+            "code": {
+              "const": "TEXT_OVERFLOW",
+              "type": "string"
+            },
+            "content_size_pt": {
+              "format": "float",
+              "type": "number"
+            },
+            "is_parity_warning": {
+              "type": "boolean"
+            },
+            "overflow_pt": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "code",
+            "overflow_pt",
+            "axis",
+            "content_size_pt",
+            "box_size_pt"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "caused_by_overflow": {
+              "type": "boolean"
+            },
+            "code": {
+              "const": "ELEMENT_OVERLAP",
+              "type": "string"
+            },
+            "overlap_area_pt2": {
+              "format": "float",
+              "type": "number"
+            },
+            "overlap_ratio_min": {
+              "format": "float",
+              "type": "number"
+            },
+            "overlap_rect": {
+              "$ref": "#/$defs/Rect"
+            },
+            "pair": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "code",
+            "pair",
+            "overlap_area_pt2",
+            "overlap_rect",
+            "overlap_ratio_min"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "boundary": {
+              "$ref": "#/$defs/ClipBoundary"
+            },
+            "clip_pt": {
+              "format": "float",
+              "type": "number"
+            },
+            "code": {
+              "const": "CLIPPED_SLIDE",
+              "type": "string"
+            },
+            "edge": {
+              "$ref": "#/$defs/SlideEdge"
+            }
+          },
+          "required": [
+            "code",
+            "edge",
+            "clip_pt",
+            "boundary"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "actual_pt": {
+              "format": "float",
+              "type": "number"
+            },
+            "code": {
+              "const": "FONT_TOO_SMALL",
+              "type": "string"
+            },
+            "min_pt": {
+              "format": "float",
+              "type": "number"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "actual_pt",
+            "min_pt",
+            "role"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "bg": {
+              "type": "string"
+            },
+            "code": {
+              "const": "LOW_CONTRAST",
+              "type": "string"
+            },
+            "fg": {
+              "type": "string"
+            },
+            "is_large_text": {
+              "type": "boolean"
+            },
+            "min_ratio": {
+              "format": "float",
+              "type": "number"
+            },
+            "ratio": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "code",
+            "fg",
+            "bg",
+            "ratio",
+            "min_ratio",
+            "is_large_text"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "DENSITY_TOO_HIGH",
+              "type": "string"
+            },
+            "coverage_pct": {
+              "format": "float",
+              "type": "number"
+            },
+            "occupied_area_pt2": {
+              "format": "float",
+              "type": "number"
+            },
+            "reference_area_pt2": {
+              "format": "float",
+              "type": "number"
+            },
+            "target_range": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "code",
+            "coverage_pct",
+            "target_range",
+            "occupied_area_pt2",
+            "reference_area_pt2"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "LABEL_OVERLAP",
+              "type": "string"
+            },
+            "connector_id": {
+              "type": "string"
+            },
+            "other_id": {
+              "type": "string"
+            },
+            "other_kind": {
+              "type": "string"
+            },
+            "overlap_area_pt2": {
+              "format": "float",
+              "type": "number"
+            },
+            "overlap_rect": {
+              "$ref": "#/$defs/Rect"
+            }
+          },
+          "required": [
+            "code",
+            "connector_id",
+            "other_id",
+            "other_kind",
+            "overlap_area_pt2",
+            "overlap_rect"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "ARROW_CROSSING",
+              "type": "string"
+            },
+            "intersection_pt": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "kind": {
+              "$ref": "#/$defs/CrossingKind"
+            },
+            "pair": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "code",
+            "pair",
+            "kind",
+            "intersection_pt"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "VIEWBOX_CROP",
+              "type": "string"
+            },
+            "crop_pt": {
+              "format": "float",
+              "type": "number"
+            },
+            "edge": {
+              "$ref": "#/$defs/SlideEdge"
+            },
+            "element_id": {
+              "type": "string"
+            },
+            "required_viewbox": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "code",
+            "edge",
+            "crop_pt",
+            "element_id",
+            "required_viewbox"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "node_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "slide_id": {
+          "type": "string"
+        },
+        "slide_index": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "suggestion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "slide_id",
+        "slide_index",
+        "severity",
+        "message"
+      ],
+      "type": "object"
+    },
+    "CritiqueSummary": {
+      "properties": {
+        "by_code": {
+          "additionalProperties": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "error_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "info_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "total_slides": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "warning_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total_slides",
+        "passed",
+        "error_count",
+        "warning_count",
+        "info_count",
+        "by_code"
+      ],
+      "type": "object"
+    },
+    "CrossingKind": {
+      "enum": [
+        "edge_edge",
+        "edge_node"
+      ],
+      "type": "string"
+    },
+    "EffectiveFontUsage": {
+      "properties": {
+        "family": {
+          "type": "string"
+        },
+        "glyph_count": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_fallback": {
+          "type": "boolean"
+        },
+        "post_script_name": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        },
+        "weight": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "family",
+        "post_script_name",
+        "weight",
+        "style",
+        "source",
+        "glyph_count",
+        "is_fallback"
+      ],
+      "type": "object"
+    },
+    "MissingGlyphRecord": {
+      "properties": {
+        "character": {
+          "type": "string"
+        },
+        "codepoint": {
+          "type": "string"
+        },
+        "node_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested_family": {
+          "type": "string"
+        },
+        "slide_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "character",
+        "codepoint",
+        "requested_family"
+      ],
+      "type": "object"
+    },
+    "OverflowAxis": {
+      "enum": [
+        "vertical",
+        "horizontal"
+      ],
+      "type": "string"
+    },
+    "Rect": {
+      "properties": {
+        "height": {
+          "format": "float",
+          "type": "number"
+        },
+        "width": {
+          "format": "float",
+          "type": "number"
+        },
+        "x": {
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "Severity": {
+      "enum": [
+        "error",
+        "warning",
+        "info"
+      ],
+      "type": "string"
+    },
+    "SlideEdge": {
+      "enum": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ],
+      "type": "string"
+    },
+    "SlideMetrics": {
+      "properties": {
+        "coverage_pct": {
+          "format": "float",
+          "type": "number"
+        },
+        "error_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_font_pt": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "min_font_pt": {
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "node_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "slide_id": {
+          "type": "string"
+        },
+        "slide_index": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_density_range": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "warning_count": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "slide_id",
+        "slide_index",
+        "node_count",
+        "coverage_pct",
+        "target_density_range",
+        "error_count",
+        "warning_count"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Structured output emitted by `--critique` (works on both `Layout IR` and existing `.pptx` files).",
+  "properties": {
+    "effective_fonts": {
+      "items": {
+        "$ref": "#/$defs/EffectiveFontUsage"
+      },
+      "type": "array"
+    },
+    "issues": {
+      "items": {
+        "$ref": "#/$defs/CritiqueIssue"
+      },
+      "type": "array"
+    },
+    "missing_glyphs": {
+      "items": {
+        "$ref": "#/$defs/MissingGlyphRecord"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "slide_metrics": {
+      "items": {
+        "$ref": "#/$defs/SlideMetrics"
+      },
+      "type": "array"
+    },
+    "summary": {
+      "$ref": "#/$defs/CritiqueSummary"
+    }
+  },
+  "required": [
+    "schema_version",
+    "summary",
+    "slide_metrics",
+    "issues",
+    "effective_fonts",
+    "missing_glyphs"
+  ],
+  "title": "CritiqueReport",
+  "type": "object"
+}

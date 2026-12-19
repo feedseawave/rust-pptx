@@ -1,0 +1,39 @@
+[package]
+name = "rust-pptx-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.rust-pptx]
+path = ".."
+
+# Prevent Cargo from treating this directory as part of a parent workspace.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "fuzz_ooxml_read"
+path = "fuzz_targets/fuzz_ooxml_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ooxml_ops"
+path = "fuzz_targets/fuzz_ooxml_ops.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_assets_and_ir"
+path = "fuzz_targets/fuzz_assets_and_ir.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,603 @@
+{
+  "schema_version": "0.2.0",
+  "id": "cad-redline-ui-spec",
+  "title": "CAD Engineering Redline Spec — TraceGrid Workbench UI",
+  "locale": "zh-CN",
+  "canvas": {
+    "width_pt": 760,
+    "height_pt": 484,
+    "safe_margin": { "top": 14, "right": 14, "bottom": 14, "left": 14 }
+  },
+  "theme": {
+    "preset": "blueprint_spec",
+    "latin_font": "Segoe UI",
+    "ea_font": "DengXian"
+  },
+  "constraints": {
+    "min_font_pt": 7.5,
+    "min_caption_font_pt": 7.2,
+    "min_title_font_pt": 11.0,
+    "min_contrast_normal": 4.5,
+    "min_contrast_large": 3.0,
+    "check_safe_margin": false,
+    "density_target_range": [12.0, 95.0]
+  },
+  "background": "#EEF2F7",
+  "pattern": {
+    "kind": "cross_grid",
+    "spacing_pt": 28,
+    "size_pt": 4.5,
+    "width_pt": 0.45,
+    "color": "#94A3B866"
+  },
+  "nodes": [
+    {
+      "id": "draft-frame",
+      "z_index": 0,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 14, "y_pt": 14 },
+      "width": { "pt": 732 },
+      "height": { "pt": 456 },
+      "style": {
+        "stroke": { "color": "#CBD5E1", "width_pt": 0.8 }
+      },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "rect" }
+    },
+    {
+      "id": "spec-header-l",
+      "z_index": 2,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 24, "y_pt": 21 },
+      "width": { "pt": 420 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "ENGINEERING REDLINE SPECIFICATION  ·  TRACEGRID OBSERVABILITY SHELL",
+        "text_style": {
+          "font_family": "Consolas",
+          "size_pt": 8.0,
+          "weight": "bold",
+          "letter_spacing_pt": 1.3,
+          "color": "#0F172A"
+        }
+      }
+    },
+    {
+      "id": "spec-header-r",
+      "z_index": 2,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 520, "y_pt": 21 },
+      "width": { "pt": 216 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "GRID 28PT · TOL ±0.5PT · PROJECTION 1:1",
+        "text_style": {
+          "font_family": "Consolas",
+          "size_pt": 7.6,
+          "align": "right",
+          "color": "#475569"
+        }
+      }
+    },
+
+    {
+      "id": "app-shell",
+      "z_index": 5,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 150, "y_pt": 76 },
+      "width": { "pt": 456 },
+      "height": { "pt": 328 },
+      "style": {
+        "fill": "#FFFFFF",
+        "stroke": { "color": "#CBD5E1", "width_pt": 0.9 },
+        "radius_pt": 8,
+        "shadow": { "offset_x_pt": 0, "offset_y_pt": 12, "blur_pt": 26, "color": "#0F172A38" }
+      },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "round_rect" }
+    },
+    {
+      "id": "app-topbar",
+      "z_index": 6,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 151, "y_pt": 77 },
+      "width": { "pt": 454 },
+      "height": { "pt": 24 },
+      "style": {
+        "fill": "#F8FAFC",
+        "borders": { "bottom": { "color": "#E2E8F0", "width_pt": 0.75 } },
+        "radius_pt": 7
+      },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "rect" }
+    },
+    {
+      "id": "dot-r",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 161, "y_pt": 86 },
+      "width": { "pt": 6.5 },
+      "height": { "pt": 6.5 },
+      "style": { "fill": "#EF4444" },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "accent", "shape": "ellipse" }
+    },
+    {
+      "id": "dot-y",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 172, "y_pt": 86 },
+      "width": { "pt": 6.5 },
+      "height": { "pt": 6.5 },
+      "style": { "fill": "#F59E0B" },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "accent", "shape": "ellipse" }
+    },
+    {
+      "id": "dot-g",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 183, "y_pt": 86 },
+      "width": { "pt": 6.5 },
+      "height": { "pt": 6.5 },
+      "style": { "fill": "#22C55E" },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "accent", "shape": "ellipse" }
+    },
+    {
+      "id": "app-title",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 198, "y_pt": 82 },
+      "width": { "pt": 210 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "TraceGrid  /  prod-us-east-1",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.6, "weight": "bold", "valign": "middle", "color": "#334155" }
+      }
+    },
+    {
+      "id": "app-cmd-bar",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 444, "y_pt": 81 },
+      "width": { "pt": 152 },
+      "height": { "pt": 16 },
+      "style": {
+        "fill": "#FFFFFF",
+        "stroke": { "color": "#CBD5E1", "width_pt": 0.65 },
+        "radius_pt": 3,
+        "padding": { "top": 1, "right": 5, "bottom": 1, "left": 6 }
+      },
+      "constraints": { "allow_overlap": true },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "Ctrl+K  Filter traces...",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.4, "valign": "middle", "color": "#475569" }
+      }
+    },
+
+    {
+      "id": "app-sidebar",
+      "z_index": 6,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 151, "y_pt": 101 },
+      "width": { "pt": 104 },
+      "height": { "pt": 302 },
+      "style": {
+        "fill": "#F8FAFC",
+        "borders": { "right": { "color": "#E2E8F0", "width_pt": 0.75 } }
+      },
+      "constraints": { "allow_overlap": true },
+      "kind": { "type": "decor", "role": "background", "shape": "rect" }
+    },
+    {
+      "id": "nav-section",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 161, "y_pt": 110 },
+      "width": { "pt": 84 },
+      "height": { "pt": 13 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "TELEMETRY",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.3, "weight": "bold", "letter_spacing_pt": 1.0, "color": "#64748B" }
+      }
+    },
+    {
+      "id": "nav-active",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 151, "y_pt": 127 },
+      "width": { "pt": 103 },
+      "height": { "pt": 22 },
+      "style": {
+        "fill": "#EFF6FF",
+        "borders": { "left": { "color": "#1D4ED8", "width_pt": 2.2 } },
+        "padding": { "top": 4, "right": 6, "bottom": 4, "left": 10 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "Latency Overview",
+        "text_style": { "font_family": "Segoe UI", "size_pt": 8.0, "weight": "bold", "valign": "middle", "color": "#1E3A8A" }
+      }
+    },
+    {
+      "id": "nav-items",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 161, "y_pt": 155 },
+      "width": { "pt": 86 },
+      "height": { "pt": 130 },
+      "kind": {
+        "type": "body",
+        "role": "body",
+        "text": "Distributed Traces\nService Topology\nSLO Burn Rate\nAlert Policies\nCluster Nodes",
+        "text_style": { "font_family": "Segoe UI", "size_pt": 8.0, "line_height": 2.05, "color": "#475569" }
+      }
+    },
+    {
+      "id": "nav-cluster",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 161, "y_pt": 366 },
+      "width": { "pt": 86 },
+      "height": { "pt": 28 },
+      "style": {
+        "borders": { "top": { "color": "#E2E8F0", "width_pt": 0.6 } },
+        "padding": { "top": 6, "right": 0, "bottom": 0, "left": 0 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "prod-us-east-1\n48 nodes healthy",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.2, "line_height": 1.35, "color": "#475569" }
+      }
+    },
+
+    {
+      "id": "kpi-p50",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 268, "y_pt": 112 },
+      "width": { "pt": 104 },
+      "height": { "pt": 42 },
+      "style": {
+        "fill": "#F8FAFC",
+        "stroke": { "color": "#E2E8F0", "width_pt": 0.7 },
+        "radius_pt": 3,
+        "padding": { "top": 6, "right": 8, "bottom": 5, "left": 8 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "runs": [
+          { "text": "MEDIAN P50\n", "font_family": "Consolas", "size_pt": 7.2, "color": "#64748B" },
+          { "text": "11.4 ms", "font_family": "Consolas", "size_pt": 13.0, "bold": true, "color": "#0F172A" }
+        ],
+        "text_style": { "line_height": 1.3 }
+      }
+    },
+    {
+      "id": "kpi-p99",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 380, "y_pt": 112 },
+      "width": { "pt": 104 },
+      "height": { "pt": 42 },
+      "style": {
+        "fill": "#F8FAFC",
+        "stroke": { "color": "#E2E8F0", "width_pt": 0.7 },
+        "borders": { "top": { "color": "#1D4ED8", "width_pt": 1.8 } },
+        "radius_pt": 3,
+        "padding": { "top": 6, "right": 8, "bottom": 5, "left": 8 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "runs": [
+          { "text": "TAIL P99\n", "font_family": "Consolas", "size_pt": 7.2, "color": "#64748B" },
+          { "text": "38.2 ms", "font_family": "Consolas", "size_pt": 13.0, "bold": true, "color": "#1D4ED8" }
+        ],
+        "text_style": { "line_height": 1.3 }
+      }
+    },
+    {
+      "id": "kpi-err",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 492, "y_pt": 112 },
+      "width": { "pt": 104 },
+      "height": { "pt": 42 },
+      "style": {
+        "fill": "#F8FAFC",
+        "stroke": { "color": "#E2E8F0", "width_pt": 0.7 },
+        "radius_pt": 3,
+        "padding": { "top": 6, "right": 8, "bottom": 5, "left": 8 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "runs": [
+          { "text": "ERROR RATE\n", "font_family": "Consolas", "size_pt": 7.2, "color": "#64748B" },
+          { "text": "0.02 %", "font_family": "Consolas", "size_pt": 13.0, "bold": true, "color": "#047857" }
+        ],
+        "text_style": { "line_height": 1.3 }
+      }
+    },
+
+    {
+      "id": "ui-sparkline",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 268, "y_pt": 162 },
+      "width": { "pt": 328 },
+      "height": { "pt": 124 },
+      "style": {
+        "fill": "#FFFFFF",
+        "stroke": { "color": "#E2E8F0", "width_pt": 0.7 },
+        "radius_pt": 3,
+        "padding": { "top": 8, "right": 10, "bottom": 6, "left": 10 }
+      },
+      "kind": {
+        "type": "chart_slot",
+        "title": "RPC Tail Latency Stream (ms · 5m window)",
+        "chart_kind": "area",
+        "data_ref": "rpc_stream",
+        "data": {
+          "categories": ["14:00", "14:01", "14:02", "14:03", "14:04", "14:05"],
+          "smooth": true,
+          "area_gradient": true,
+          "minimal_axes": true,
+          "show_markers": false,
+          "show_legend": false,
+          "y_min": 0,
+          "y_max": 50,
+          "series": [
+            {
+              "name": "P99",
+              "values": [24.0, 29.5, 42.8, 34.2, 31.0, 38.2],
+              "color": "#1D4ED8"
+            },
+            {
+              "name": "P50",
+              "values": [10.2, 11.4, 14.1, 12.0, 10.8, 11.4],
+              "color": "#64748B",
+              "dashed": true
+            }
+          ],
+          "annotations": [
+            {
+              "kind": "horizontal_line",
+              "value": 45.0,
+              "label": "SLO 45ms",
+              "color": "#BE123C",
+              "dashed": true
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "ui-log-table",
+      "z_index": 8,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 268, "y_pt": 294 },
+      "width": { "pt": 328 },
+      "height": { "pt": 100 },
+      "kind": {
+        "type": "table",
+        "grid_lines": "horizontal",
+        "headers": ["ENDPOINT", "STATUS", "SPAN", "P99"],
+        "columns": [
+          { "width": { "fr": 2.1 }, "align": "left" },
+          { "width": { "fr": 0.9 }, "align": "center" },
+          { "width": { "fr": 1.1 }, "align": "right" },
+          { "width": { "fr": 0.9 }, "align": "right" }
+        ],
+        "header_fill": "#F8FAFC",
+        "border_color": "#CBD5E1",
+        "header_text_style": { "font_family": "Consolas", "size_pt": 7.5, "weight": "bold", "color": "#475569" },
+        "cell_text_style": { "font_family": "Consolas", "size_pt": 7.6, "color": "#1E293B" },
+        "cell_padding": { "top": 4, "right": 5, "bottom": 4, "left": 5 },
+        "rows": [
+          ["POST /v2/embed", "200 OK", "span_9f2a", "11.4 ms"],
+          ["POST /v2/rerank", "200 OK", "span_4c1e", "28.6 ms"],
+          ["PUT  /v2/upsert", "201 OK", "span_7b80", "38.2 ms"]
+        ]
+      }
+    },
+
+    {
+      "id": "dim-top-lbl",
+      "z_index": 12,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 274, "y_pt": 46 },
+      "width": { "pt": 208 },
+      "height": { "pt": 14 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "SHELL VIEWPORT  ·  456 × 328 PT",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.6, "weight": "bold", "align": "center", "color": "#BE123C" }
+      }
+    },
+    {
+      "id": "dim-l-rail",
+      "z_index": 12,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 24, "y_pt": 124 },
+      "width": { "pt": 104 },
+      "height": { "pt": 32 },
+      "style": {
+        "borders": { "right": { "color": "#E11D48", "width_pt": 1.2 } },
+        "padding": { "top": 2, "right": 6, "bottom": 2, "left": 2 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "NAV RAIL 104pt\n2.2pt Active Bar",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.4, "weight": "bold", "align": "right", "line_height": 1.35, "color": "#BE123C" }
+      }
+    },
+    {
+      "id": "dim-l-radius",
+      "z_index": 12,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 24, "y_pt": 356 },
+      "width": { "pt": 104 },
+      "height": { "pt": 32 },
+      "style": {
+        "borders": { "right": { "color": "#E11D48", "width_pt": 1.2 } },
+        "padding": { "top": 2, "right": 6, "bottom": 2, "left": 2 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "CORNER R = 8pt\nBLUR σ = 26pt",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.4, "weight": "bold", "align": "right", "line_height": 1.35, "color": "#BE123C" }
+      }
+    },
+    {
+      "id": "dim-r-cmd",
+      "z_index": 12,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 632, "y_pt": 74 },
+      "width": { "pt": 104 },
+      "height": { "pt": 30 },
+      "style": {
+        "borders": { "left": { "color": "#E11D48", "width_pt": 1.2 } },
+        "padding": { "top": 2, "right": 2, "bottom": 2, "left": 6 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "CMD PALETTE\n152×16pt Ctrl+K",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.4, "weight": "bold", "line_height": 1.35, "color": "#BE123C" }
+      }
+    },
+    {
+      "id": "dim-r-chart",
+      "z_index": 12,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 632, "y_pt": 208 },
+      "width": { "pt": 104 },
+      "height": { "pt": 34 },
+      "style": {
+        "borders": { "left": { "color": "#E11D48", "width_pt": 1.2 } },
+        "padding": { "top": 2, "right": 2, "bottom": 2, "left": 6 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "CUBIC SPLINE\nAlpha Wash + SLO",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.4, "weight": "bold", "line_height": 1.35, "color": "#BE123C" }
+      }
+    },
+    {
+      "id": "dim-r-tbl",
+      "z_index": 12,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 632, "y_pt": 330 },
+      "width": { "pt": 104 },
+      "height": { "pt": 32 },
+      "style": {
+        "borders": { "left": { "color": "#E11D48", "width_pt": 1.2 } },
+        "padding": { "top": 2, "right": 2, "bottom": 2, "left": 6 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "HAIRLINE LOGS\nHoriz-Only Grid",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.4, "weight": "bold", "line_height": 1.35, "color": "#BE123C" }
+      }
+    },
+
+    {
+      "id": "title-block",
+      "z_index": 10,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 506, "y_pt": 424 },
+      "width": { "pt": 230 },
+      "height": { "pt": 36 },
+      "style": {
+        "fill": "#FFFFFF",
+        "stroke": { "color": "#334155", "width_pt": 0.8 },
+        "padding": { "top": 5, "right": 8, "bottom": 4, "left": 8 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "runs": [
+          { "text": "DWG NO. TG-UI-04   |   REV 4.2\n", "font_family": "Consolas", "size_pt": 7.6, "bold": true, "color": "#0F172A" },
+          { "text": "设计工程蓝图 · 约束求解矢量标注", "font_family": "DengXian", "ea_font_family": "DengXian", "size_pt": 7.6, "color": "#475569" }
+        ],
+        "text_style": { "line_height": 1.38 }
+      }
+    },
+    {
+      "id": "bottom-note",
+      "z_index": 10,
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 24, "y_pt": 436 },
+      "width": { "pt": 460 },
+      "height": { "pt": 16 },
+      "kind": {
+        "type": "body",
+        "role": "footnote",
+        "text": "ALL DIMENSIONS IN POSTSCRIPT POINTS (1 PT = 1/72 IN) · ANCHOR-LOCKED REDLINE LEADERS · ZERO OVERLAP VERIFIED",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.3, "color": "#475569" }
+      }
+    }
+  ],
+  "connectors": [
+    {
+      "id": "red-rail",
+      "z_index": 15,
+      "from": { "node": "dim-l-rail", "anchor": "right" },
+      "to": { "node": "nav-active", "anchor": "left" },
+      "routing": "straight",
+      "start_arrow": "dot",
+      "end_arrow": "stealth",
+      "color": "#E11D48",
+      "width_pt": 0.9
+    },
+    {
+      "id": "red-radius",
+      "z_index": 15,
+      "from": { "node": "dim-l-radius", "anchor": "right" },
+      "to": { "node": "app-shell", "anchor": "left", "offset_pt": [0, 132] },
+      "routing": "straight",
+      "start_arrow": "dot",
+      "end_arrow": "stealth",
+      "color": "#E11D48",
+      "width_pt": 0.9
+    },
+    {
+      "id": "red-cmd",
+      "z_index": 15,
+      "from": { "node": "dim-r-cmd", "anchor": "left" },
+      "to": { "node": "app-cmd-bar", "anchor": "right" },
+      "routing": "straight",
+      "start_arrow": "dot",
+      "end_arrow": "stealth",
+      "color": "#E11D48",
+      "width_pt": 0.9
+    },
+    {
+      "id": "red-chart",
+      "z_index": 15,
+      "from": { "node": "dim-r-chart", "anchor": "left" },
+      "to": { "node": "ui-sparkline", "anchor": "right" },
+      "routing": "straight",
+      "start_arrow": "dot",
+      "end_arrow": "stealth",
+      "color": "#E11D48",
+      "width_pt": 0.9
+    },
+    {
+      "id": "red-tbl",
+      "z_index": 15,
+      "from": { "node": "dim-r-tbl", "anchor": "left" },
+      "to": { "node": "ui-log-table", "anchor": "right" },
+      "routing": "straight",
+      "start_arrow": "dot",
+      "end_arrow": "stealth",
+      "color": "#E11D48",
+      "width_pt": 0.9
+    },
+    {
+      "id": "red-top-span",
+      "z_index": 15,
+      "from": { "node": "app-shell", "anchor": "top", "offset_pt": [-226, -10] },
+      "to": { "node": "app-shell", "anchor": "top", "offset_pt": [226, -10] },
+      "routing": "straight",
+      "start_arrow": "bar",
+      "end_arrow": "bar",
+      "color": "#E11D48",
+      "width_pt": 0.85
+    }
+  ]
+}
