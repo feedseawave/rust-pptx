@@ -1,6 +1,6 @@
 [package]
 name = "rust-pptx"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 rust-version = "1.89"
 description = "Single-binary Rust layout, self-critique, and export engine for native PPTX, SVG, PNG, and searchable PDF."

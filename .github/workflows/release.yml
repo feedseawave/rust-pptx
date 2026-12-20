@@ -10,7 +10,68 @@ permissions:
   id-token: write
 
 jobs:
+  verify:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Verify tag matches Cargo.toml and npm package.json
+        shell: bash
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          CARGO_VER=$(node -e "const fs=require('fs');const m=fs.readFileSync('Cargo.toml','utf8').match(/^version\s*=\s*\"([^\"]+)\"/m);if(!m)process.exit(1);console.log(m[1]);")
+          NPM_VER=$(node -e "const p=require('./npm/rust-pptx/package.json');console.log(p.version);")
+          echo "tag=$TAG_VER cargo=$CARGO_VER npm=$NPM_VER"
+          if [ "$TAG_VER" != "$CARGO_VER" ] || [ "$TAG_VER" != "$NPM_VER" ]; then
+            echo "Version mismatch between git tag, Cargo.toml, and npm/rust-pptx/package.json!"
+            exit 1
+          fi
+
+      - name: Install Latin + CJK fonts (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            fonts-liberation fonts-dejavu-core fonts-noto-core fonts-noto-cjk
+
+      - name: Safety lint (zero .unwrap / .expect / unsafe in src/)
+        shell: bash
+        run: |
+          if grep -rnE '\.unwrap\(|\.expect\(|unsafe\s*\{' src/; then
+            echo "Forbidden .unwrap(), .expect(), or unsafe block found in src/"
+            exit 1
+          fi
+
+      - name: Clippy (all targets, deny warnings)
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Check minimal build (--no-default-features)
+        env:
+          RUSTFLAGS: "-D warnings"
+        run: cargo check --locked --no-default-features
+
+      - name: Test suite (real fonts required on all OSes)
+        env:
+          RUST_PPTX_REQUIRE_FONTS: "1"
+        run: cargo test --locked --quiet
+
+      - name: Smoke-test npm launcher (CLI + MCP stdio)
+        shell: bash
+        run: |
+          BIN="target/debug/rust-pptx"
+          if [ "${{ runner.os }}" = "Windows" ]; then BIN="target/debug/rust-pptx.exe"; fi
+          node scripts/smoke-npm.mjs --binary "$BIN"
+
   build:
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -112,7 +173,7 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Stage npm packages (wrapper + 4 platform binaries)
+      - name: Stage npm packages (wrapper + 5 platform binaries)
         run: |
           VER="${GITHUB_REF_NAME#v}"
           node scripts/stage-npm.mjs --version "$VER" --archives-dir dist --out-dir dist-npm
