@@ -40,3 +40,10 @@ jobs:
 
       - name: Test suite
         run: cargo test --quiet
+
+      - name: Smoke-test npm launcher (CLI + MCP stdio)
+        shell: bash
+        run: |
+          BIN="target/debug/rust-pptx"
+          if [ "${{ runner.os }}" = "Windows" ]; then BIN="target/debug/rust-pptx.exe"; fi
+          node scripts/smoke-npm.mjs --binary "$BIN"

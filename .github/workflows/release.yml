@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   build:
@@ -90,3 +91,51 @@ jobs:
             dist/rust-pptx-*.tar.gz
             dist/rust-pptx-*.zip
             dist/SHA256SUMS.txt
+
+  publish-npm:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: "https://registry.npmjs.org"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Stage npm packages (wrapper + 4 platform binaries)
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          node scripts/stage-npm.mjs --version "$VER" --archives-dir dist --out-dir dist-npm
+
+      - name: Smoke-test packed npm wrapper + linux-x64 binary
+        run: |
+          mkdir -p smoke-dir
+          PLAT_TGZ=$(cd dist-npm/rust-pptx-linux-x64 && npm pack --silent)
+          MAIN_TGZ=$(cd dist-npm/rust-pptx && npm pack --silent)
+          (cd smoke-dir && npm init -y >/dev/null && npm install --no-audit --no-fund "../dist-npm/rust-pptx-linux-x64/$PLAT_TGZ" "../dist-npm/rust-pptx/$MAIN_TGZ")
+          node scripts/smoke-npm.mjs --launcher smoke-dir/node_modules/rust-pptx/bin/rust-pptx.js
+
+      - name: Publish packages to npm (when NPM_TOKEN or Trusted Publishing is configured)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TRUSTED: ${{ vars.NPM_TRUSTED_PUBLISHING }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ] && [ "$NPM_TRUSTED" != "true" ]; then
+            echo "Skipping npm publish: configure secret NPM_TOKEN or repository variable NPM_TRUSTED_PUBLISHING=true."
+            exit 0
+          fi
+          VER="${GITHUB_REF_NAME#v}"
+          for PKG in rust-pptx-darwin-arm64 rust-pptx-darwin-x64 rust-pptx-linux-x64 rust-pptx-win32-x64 rust-pptx; do
+            if npm view "${PKG}@${VER}" version >/dev/null 2>&1; then
+              echo "Already published: ${PKG}@${VER}, skipping."
+              continue
+            fi
+            echo "Publishing ${PKG}@${VER}..."
+            (cd "dist-npm/${PKG}" && npm publish --provenance --access public)
+          done

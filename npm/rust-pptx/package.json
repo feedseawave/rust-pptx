@@ -1,0 +1,45 @@
+{
+  "name": "rust-pptx",
+  "version": "0.2.0",
+  "description": "Single-binary Rust layout, self-critique, and export engine for native PPTX, SVG, PNG, and searchable PDF (with built-in MCP server).",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/feedseawave/rust-pptx.git",
+    "directory": "npm/rust-pptx"
+  },
+  "homepage": "https://github.com/feedseawave/rust-pptx#readme",
+  "bugs": {
+    "url": "https://github.com/feedseawave/rust-pptx/issues"
+  },
+  "keywords": [
+    "pptx",
+    "powerpoint",
+    "ooxml",
+    "svg",
+    "pdf",
+    "mcp",
+    "model-context-protocol",
+    "layout",
+    "rust",
+    "ai-agents"
+  ],
+  "bin": {
+    "rust-pptx": "bin/rust-pptx.js"
+  },
+  "files": [
+    "bin/",
+    "README.md",
+    "LICENSE-MIT",
+    "LICENSE-APACHE"
+  ],
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "optionalDependencies": {
+    "rust-pptx-darwin-arm64": "0.2.0",
+    "rust-pptx-darwin-x64": "0.2.0",
+    "rust-pptx-linux-x64": "0.2.0",
+    "rust-pptx-win32-x64": "0.2.0"
+  }
+}
