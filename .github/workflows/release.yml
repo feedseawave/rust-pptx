@@ -131,11 +131,19 @@ jobs:
             exit 0
           fi
           VER="${GITHUB_REF_NAME#v}"
-          for PKG in rust-pptx-darwin-arm64 rust-pptx-darwin-x64 rust-pptx-linux-x64 rust-pptx-win32-x64 rust-pptx; do
+          for ENTRY in \
+            "rust-pptx-darwin-arm64:@feedseawave/rust-pptx-darwin-arm64" \
+            "rust-pptx-darwin-x64:@feedseawave/rust-pptx-darwin-x64" \
+            "rust-pptx-linux-x64:@feedseawave/rust-pptx-linux-x64" \
+            "rust-pptx-win32-x64:@feedseawave/rust-pptx-win32-x64" \
+            "rust-pptx:rust-pptx"; do
+            DIR="${ENTRY%%:*}"
+            PKG="${ENTRY#*:}"
             if npm view "${PKG}@${VER}" version >/dev/null 2>&1; then
               echo "Already published: ${PKG}@${VER}, skipping."
               continue
             fi
             echo "Publishing ${PKG}@${VER}..."
-            (cd "dist-npm/${PKG}" && npm publish --provenance --access public)
+            (cd "dist-npm/${DIR}" && npm publish --provenance --access public)
+            sleep 3
           done

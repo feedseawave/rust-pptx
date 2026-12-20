@@ -37,9 +37,9 @@
     "node": ">=16.0.0"
   },
   "optionalDependencies": {
-    "rust-pptx-darwin-arm64": "0.2.0",
-    "rust-pptx-darwin-x64": "0.2.0",
-    "rust-pptx-linux-x64": "0.2.0",
-    "rust-pptx-win32-x64": "0.2.0"
+    "@feedseawave/rust-pptx-darwin-arm64": "0.2.0",
+    "@feedseawave/rust-pptx-darwin-x64": "0.2.0",
+    "@feedseawave/rust-pptx-linux-x64": "0.2.0",
+    "@feedseawave/rust-pptx-win32-x64": "0.2.0"
   }
 }

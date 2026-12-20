@@ -13,7 +13,8 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 
 const PLATFORMS = [
   {
-    pkg: "rust-pptx-darwin-arm64",
+    dir: "rust-pptx-darwin-arm64",
+    pkg: "@feedseawave/rust-pptx-darwin-arm64",
     target: "aarch64-apple-darwin",
     os: "darwin",
     cpu: "arm64",
@@ -21,7 +22,8 @@ const PLATFORMS = [
     archive: "tar.gz",
   },
   {
-    pkg: "rust-pptx-darwin-x64",
+    dir: "rust-pptx-darwin-x64",
+    pkg: "@feedseawave/rust-pptx-darwin-x64",
     target: "x86_64-apple-darwin",
     os: "darwin",
     cpu: "x64",
@@ -29,7 +31,8 @@ const PLATFORMS = [
     archive: "tar.gz",
   },
   {
-    pkg: "rust-pptx-linux-x64",
+    dir: "rust-pptx-linux-x64",
+    pkg: "@feedseawave/rust-pptx-linux-x64",
     target: "x86_64-unknown-linux-gnu",
     os: "linux",
     cpu: "x64",
@@ -37,7 +40,8 @@ const PLATFORMS = [
     archive: "tar.gz",
   },
   {
-    pkg: "rust-pptx-win32-x64",
+    dir: "rust-pptx-win32-x64",
+    pkg: "@feedseawave/rust-pptx-win32-x64",
     target: "x86_64-pc-windows-msvc",
     os: "win32",
     cpu: "x64",
@@ -178,7 +182,7 @@ function main() {
       throw new Error(`Expected release archive not found: ${archivePath}`);
     }
 
-    const pkgDir = path.join(args.outDir, p.pkg);
+    const pkgDir = path.join(args.outDir, p.dir);
     const binDest = path.join(pkgDir, "bin", p.bin);
     extractBinary(archivePath, p.archive, p.bin, binDest, path.join(scratchRoot, p.target));
 

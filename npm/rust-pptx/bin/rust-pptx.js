@@ -9,12 +9,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PLATFORM_MAP = {
-  "darwin-arm64": { pkg: "rust-pptx-darwin-arm64", bin: "bin/rust-pptx" },
-  "darwin-x64": { pkg: "rust-pptx-darwin-x64", bin: "bin/rust-pptx" },
-  "linux-x64": { pkg: "rust-pptx-linux-x64", bin: "bin/rust-pptx" },
-  "win32-x64": { pkg: "rust-pptx-win32-x64", bin: "bin/rust-pptx.exe" },
+  "darwin-arm64": { pkg: "@feedseawave/rust-pptx-darwin-arm64", bin: "bin/rust-pptx" },
+  "darwin-x64": { pkg: "@feedseawave/rust-pptx-darwin-x64", bin: "bin/rust-pptx" },
+  "linux-x64": { pkg: "@feedseawave/rust-pptx-linux-x64", bin: "bin/rust-pptx" },
+  "win32-x64": { pkg: "@feedseawave/rust-pptx-win32-x64", bin: "bin/rust-pptx.exe" },
   // Windows ARM64 natively runs x64 binaries via Prism emulation.
-  "win32-arm64": { pkg: "rust-pptx-win32-x64", bin: "bin/rust-pptx.exe" },
+  "win32-arm64": { pkg: "@feedseawave/rust-pptx-win32-x64", bin: "bin/rust-pptx.exe" },
 };
 
 function resolveBinary() {
