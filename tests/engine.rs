@@ -1,3 +1,5 @@
+mod common;
+
 use rust_pptx::critique::{
     ClipBoundary, IssueDetail, SlideEdge, critique_deck, critique_json_schema,
     layout_ir_json_schema, rect_union_area,
@@ -16,7 +18,6 @@ use rust_pptx::pipeline::{LoopOptions, run_pipeline};
 use rust_pptx::render_png::{RenderOptions, render_slide_png};
 use std::fs;
 use std::io::{Cursor, Read, Write};
-use std::path::PathBuf;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -553,11 +554,7 @@ fn schemas_contain_required_ir_and_critique_keys() {
 
 #[test]
 fn cosmic_measurer_and_png_preview_smoke_with_mounted_fonts() {
-    let candidates = [
-        PathBuf::from(r"C:\Windows\Fonts\segoeui.ttf"),
-        PathBuf::from(r"C:\Windows\Fonts\msyh.ttc"),
-    ];
-    let existing: Vec<PathBuf> = candidates.into_iter().filter(|p| p.exists()).collect();
+    let existing = common::discover_basic_font_paths();
     if existing.is_empty() {
         return;
     }

@@ -31,6 +31,15 @@ const PLATFORMS = [
     archive: "tar.gz",
   },
   {
+    dir: "rust-pptx-linux-arm64",
+    pkg: "@feedseawave/rust-pptx-linux-arm64",
+    target: "aarch64-unknown-linux-gnu",
+    os: "linux",
+    cpu: "arm64",
+    bin: "rust-pptx",
+    archive: "tar.gz",
+  },
+  {
     dir: "rust-pptx-linux-x64",
     pkg: "@feedseawave/rust-pptx-linux-x64",
     target: "x86_64-unknown-linux-gnu",

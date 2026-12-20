@@ -342,13 +342,29 @@ impl PdfPageDrawer<'_, '_> {
                 .collect();
             if let Some(sh) = &node.style.shadow {
                 let base_c = sh.color.to_rgba_lossy().with_opacity(opacity);
-                let steps = if sh.blur_pt > 2.0 { 3 } else { 1 };
+                let steps = if sh.blur_pt > 1.5 { 6 } else { 1 };
                 for s in 0..steps {
-                    let frac = (s as f32 + 1.0) / steps as f32;
-                    let ox = sh.offset_x_pt;
-                    let oy = sh.offset_y_pt + sh.blur_pt * 0.35 * frac;
-                    let c = base_c.with_opacity((1.0 - frac * 0.55) / steps as f32 * 1.4);
-                    self.surface.push_transform(&KTransform::from_translate(ox, oy));
+                    let frac = (s as f32 + 0.5) / steps as f32;
+                    let spread = sh.blur_pt * 0.42 * frac;
+                    let gauss = (-2.2 * frac * frac).exp();
+                    let layer_a = (gauss / steps as f32 * 1.9).clamp(0.02, 0.95);
+                    let c = base_c.with_opacity(layer_a);
+                    let sx = if node.rect.width > 1.0 {
+                        (node.rect.width + spread * 2.0) / node.rect.width
+                    } else {
+                        1.0
+                    };
+                    let sy = if node.rect.height > 1.0 {
+                        (node.rect.height + spread * 2.0) / node.rect.height
+                    } else {
+                        1.0
+                    };
+                    let cx = node.rect.x + node.rect.width * 0.5;
+                    let cy = node.rect.y + node.rect.height * 0.5;
+                    let tx = sh.offset_x_pt + cx * (1.0 - sx);
+                    let ty = sh.offset_y_pt + sh.blur_pt * 0.12 * frac + cy * (1.0 - sy);
+                    self.surface
+                        .push_transform(&KTransform::from_row(sx, 0.0, 0.0, sy, tx, ty));
                     for (path, do_fill, _) in &built {
                         if *do_fill {
                             self.fill_path_solid(path, c);
@@ -389,15 +405,22 @@ impl PdfPageDrawer<'_, '_> {
                     && let Some(sh) = &node.style.shadow
                 {
                     let base_c = sh.color.to_rgba_lossy().with_opacity(opacity);
-                    let steps = if sh.blur_pt > 2.0 { 4 } else { 1 };
+                    let steps = if sh.blur_pt > 1.5 { 6 } else { 1 };
                     for s in 0..steps {
-                        let frac = (s as f32 + 1.0) / steps as f32;
-                        let ox = sh.offset_x_pt;
-                        let oy = sh.offset_y_pt + sh.blur_pt * 0.35 * frac;
-                        let c = base_c.with_opacity((1.0 - frac * 0.65) / steps as f32 * 1.35);
-                        self.surface.push_transform(&KTransform::from_translate(ox, oy));
-                        self.fill_path_solid(&path, c);
-                        self.surface.pop();
+                        let frac = (s as f32 + 0.5) / steps as f32;
+                        let spread = sh.blur_pt * 0.42 * frac;
+                        let gauss = (-2.2 * frac * frac).exp();
+                        let layer_a = (gauss / steps as f32 * 1.9).clamp(0.02, 0.95);
+                        let c = base_c.with_opacity(layer_a);
+                        let expanded = Rect::new(
+                            node.rect.x + sh.offset_x_pt - spread,
+                            node.rect.y + sh.offset_y_pt + sh.blur_pt * 0.12 * frac - spread,
+                            node.rect.width + spread * 2.0,
+                            node.rect.height + spread * 2.0,
+                        );
+                        if let Some(sp) = build_shape_path(expanded, decor_shape, radius + spread * 0.4) {
+                            self.fill_path_solid(&sp, c);
+                        }
                     }
                 }
                 if !is_open_brace
@@ -1473,26 +1496,16 @@ impl PdfPageDrawer<'_, '_> {
     }
 
     fn draw_cell_borders(&mut self, rect: Rect, cb: &CellBorders, opacity: f32) {
-        let sides = [
-            (rect.x, rect.y, rect.right(), rect.y, cb.top.as_ref()),
-            (rect.right(), rect.y, rect.right(), rect.bottom(), cb.right.as_ref()),
-            (rect.x, rect.bottom(), rect.right(), rect.bottom(), cb.bottom.as_ref()),
-            (rect.x, rect.y, rect.x, rect.bottom(), cb.left.as_ref()),
-        ];
-        for (ax, ay, bx, by, st_opt) in sides {
-            if let Some(st) = st_opt
-                && st.width_pt > 0.0
-            {
-                self.stroke_line_dashed(
-                    ax,
-                    ay,
-                    bx,
-                    by,
-                    st.color.to_rgba_lossy().with_opacity(opacity),
-                    st.width_pt,
-                    st.dashed,
-                );
-            }
+        for seg in crate::draw_common::resolve_border_segments(rect, cb, opacity) {
+            self.stroke_line_dashed(
+                seg.x0,
+                seg.y0,
+                seg.x1,
+                seg.y1,
+                seg.color,
+                seg.width_pt,
+                seg.dashed,
+            );
         }
     }
 
@@ -1511,100 +1524,29 @@ impl PdfPageDrawer<'_, '_> {
             self.surface.push_clip_path(cp, &KFillRule::NonZero);
             clipped = true;
         }
-        match pattern {
-            SurfacePattern::DotGrid {
-                spacing_pt,
+        match crate::draw_common::build_surface_pattern_primitives(rect, pattern, opacity) {
+            crate::draw_common::PatternPrimitives::Empty => {}
+            crate::draw_common::PatternPrimitives::Dots {
+                points,
                 radius_pt,
                 color,
             } => {
-                let sp = spacing_pt.clamp(4.0, 200.0);
-                let r = radius_pt.clamp(0.3, 12.0);
-                let c = color.to_rgba_lossy().with_opacity(opacity);
-                if c.a > 0 {
-                    let mut y = rect.y + sp * 0.5;
-                    while y < rect.bottom() {
-                        let mut x = rect.x + sp * 0.5;
-                        while x < rect.right() {
-                            self.fill_circle_solid(x, y, r, c);
-                            x += sp;
-                        }
-                        y += sp;
-                    }
+                for (x, y) in points {
+                    self.fill_circle_solid(x, y, radius_pt, color);
                 }
             }
-            SurfacePattern::LineGrid {
-                spacing_pt,
+            crate::draw_common::PatternPrimitives::Lines {
+                segments,
                 width_pt,
                 color,
             } => {
-                let sp = spacing_pt.clamp(4.0, 200.0);
-                let c = color.to_rgba_lossy().with_opacity(opacity);
-                if c.a > 0 {
-                    let mut pb = KPathBuilder::new();
-                    let mut x = rect.x + sp;
-                    while x < rect.right() {
-                        pb.move_to(x, rect.y);
-                        pb.line_to(x, rect.bottom());
-                        x += sp;
-                    }
-                    let mut y = rect.y + sp;
-                    while y < rect.bottom() {
-                        pb.move_to(rect.x, y);
-                        pb.line_to(rect.right(), y);
-                        y += sp;
-                    }
-                    if let Some(p) = pb.finish() {
-                        self.stroke_path_solid(&p, c, width_pt.clamp(0.25, 4.0), false);
-                    }
+                let mut pb = KPathBuilder::new();
+                for (x0, y0, x1, y1) in segments {
+                    pb.move_to(x0, y0);
+                    pb.line_to(x1, y1);
                 }
-            }
-            SurfacePattern::CrossGrid {
-                spacing_pt,
-                size_pt,
-                width_pt,
-                color,
-            } => {
-                let sp = spacing_pt.clamp(6.0, 200.0);
-                let half = size_pt.clamp(1.0, sp * 0.45) * 0.5;
-                let c = color.to_rgba_lossy().with_opacity(opacity);
-                if c.a > 0 {
-                    let mut pb = KPathBuilder::new();
-                    let mut y = rect.y + sp * 0.5;
-                    while y < rect.bottom() {
-                        let mut x = rect.x + sp * 0.5;
-                        while x < rect.right() {
-                            pb.move_to(x - half, y);
-                            pb.line_to(x + half, y);
-                            pb.move_to(x, y - half);
-                            pb.line_to(x, y + half);
-                            x += sp;
-                        }
-                        y += sp;
-                    }
-                    if let Some(p) = pb.finish() {
-                        self.stroke_path_solid(&p, c, width_pt.clamp(0.25, 4.0), false);
-                    }
-                }
-            }
-            SurfacePattern::DiagonalHatch {
-                spacing_pt,
-                width_pt,
-                color,
-            } => {
-                let sp = spacing_pt.clamp(4.0, 120.0);
-                let c = color.to_rgba_lossy().with_opacity(opacity);
-                if c.a > 0 {
-                    let mut pb = KPathBuilder::new();
-                    let span = rect.width + rect.height;
-                    let mut d = 0.0f32;
-                    while d < span {
-                        pb.move_to(rect.x + d, rect.y);
-                        pb.line_to(rect.x, rect.y + d);
-                        d += sp;
-                    }
-                    if let Some(p) = pb.finish() {
-                        self.stroke_path_solid(&p, c, width_pt.clamp(0.25, 4.0), false);
-                    }
+                if let Some(p) = pb.finish() {
+                    self.stroke_path_solid(&p, color, width_pt, false);
                 }
             }
         }

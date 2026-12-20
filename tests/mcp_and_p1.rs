@@ -7,6 +7,8 @@
 //! 5. SmartArt (`ppt/diagrams/*`) & `comments` single-owner cloning and validation.
 //! 6. Real-world corpus regression (runs automatically when `out/corpus/*.pptx` is present).
 
+mod common;
+
 use rust_pptx::assets::{encode_pixmap_png, encode_pixmap_png_quantized};
 use rust_pptx::charts::render_chart_data;
 use rust_pptx::ir::*;
@@ -38,16 +40,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn font_dirs() -> Vec<PathBuf> {
-    [
-        r"C:\Windows\Fonts\segoeui.ttf",
-        r"C:\Windows\Fonts\segoeuib.ttf",
-        r"C:\Windows\Fonts\msyh.ttc",
-        r"C:\Windows\Fonts\msyhbd.ttc",
-    ]
-    .into_iter()
-    .map(PathBuf::from)
-    .filter(|p| p.exists())
-    .collect()
+    common::discover_basic_font_paths()
 }
 
 fn font_config() -> Option<FontConfig> {
@@ -464,7 +457,7 @@ fn mcp_protocol_all_tools_errors_and_binary_stdio() {
     assert_eq!(resps[1]["error"]["code"], -32600);
     assert_eq!(resps[2]["result"]["serverInfo"]["name"], "rust-pptx");
     assert_eq!(resps[3]["result"], json!({}));
-    assert_eq!(resps[4]["result"]["tools"].as_array().unwrap().len(), 10);
+    assert_eq!(resps[4]["result"]["tools"].as_array().unwrap().len(), 12);
     assert_eq!(resps[5]["error"]["code"], -32601);
     assert_eq!(resps[6]["error"]["code"], -32602);
 

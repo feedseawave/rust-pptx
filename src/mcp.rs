@@ -338,6 +338,28 @@ fn tool_definitions() -> Value {
     });
     merge_obj(&mut val_props, &font_props);
 
+    let mut template_build_props = json!({
+        "template": {
+            "type": "string",
+            "enum": ["economist_spread", "linear_kpi_card", "nature_multipanel", "bauhaus_poster", "cad_redline_spec"],
+            "description": "Built-in Studio Template ID (call list_templates for parameter docs and examples)."
+        },
+        "params": { "type": "object", "description": "Optional parameter overrides (omitted keys keep curated defaults)." },
+        "svg_path": { "type": "string", "description": "Optional output path for native vector .svg." },
+        "svg_text_to_path": { "type": "boolean", "description": "Outline SVG text glyphs as <path>." },
+        "png_path": { "type": "string", "description": "Optional output path for raster .png preview." },
+        "png_scale": { "type": "number", "description": "PNG scale relative to pt (default 2.0)." },
+        "balanced_png": { "type": "boolean" },
+        "quantize_png": { "type": "boolean" },
+        "debug_overlay": { "type": "boolean" },
+        "pdf_path": { "type": "string", "description": "Optional output path for font-subsetted searchable .pdf." },
+        "pdf_outlined": { "type": "boolean" },
+        "pptx_path": { "type": "string", "description": "Optional output path for native editable .pptx." },
+        "auto_patch": { "type": "boolean", "description": "Run deterministic auto-patch loop (default true)." },
+        "max_iters": { "type": "integer", "description": "Maximum auto-patch iterations (default 6)." }
+    });
+    merge_obj(&mut template_build_props, &font_props);
+
     json!([
         {
             "name": "get_schemas",
@@ -348,6 +370,16 @@ fn tool_definitions() -> Value {
                     "which": { "type": "string", "enum": ["layout-ir", "figure", "critique-report", "both", "all"] }
                 }
             }
+        },
+        {
+            "name": "list_templates",
+            "description": "List all 5 built-in parameterized Studio Templates (economist_spread, linear_kpi_card, nature_multipanel, bauhaus_poster, cad_redline_spec) with parameter docs and example JSON payloads.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "build_from_template",
+            "description": "Populate a curated Studio Template with concise JSON data params, run layout + critique + auto-patch, and export native editable .pptx, .svg, 2x .png, and searchable .pdf.",
+            "inputSchema": { "type": "object", "required": ["template"], "properties": template_build_props }
         },
         {
             "name": "build_figure",
@@ -559,6 +591,10 @@ fn effective_asset_root(
     }
 }
 
+fn default_true_mcp() -> bool {
+    true
+}
+
 fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, String> {
     let root = config.workspace_root.as_deref();
     match name {
@@ -581,6 +617,64 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
             }
             .map_err(|e| e.to_string())?;
             serde_json::to_string(&val).map_err(|e| e.to_string())
+        }
+        "list_templates" => {
+            let list = crate::templates::list_templates();
+            serde_json::to_string(&json!({ "templates": list })).map_err(|e| e.to_string())
+        }
+        "build_from_template" => {
+            #[derive(Deserialize)]
+            struct Args {
+                template: String,
+                #[serde(default)]
+                params: Value,
+                svg_path: Option<PathBuf>,
+                #[serde(default)]
+                svg_text_to_path: bool,
+                png_path: Option<PathBuf>,
+                png_scale: Option<f32>,
+                #[serde(default)]
+                balanced_png: bool,
+                #[serde(default)]
+                quantize_png: bool,
+                #[serde(default)]
+                debug_overlay: bool,
+                pdf_path: Option<PathBuf>,
+                #[serde(default)]
+                pdf_outlined: bool,
+                pptx_path: Option<PathBuf>,
+                #[serde(default = "default_true_mcp")]
+                auto_patch: bool,
+                max_iters: Option<usize>,
+                #[serde(flatten)]
+                fonts: FontOverrides,
+            }
+            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let deck = crate::templates::build_template(&a.template, &a.params)
+                .map_err(|e| e.to_string())?;
+            let deck_val = serde_json::to_value(&deck).map_err(|e| e.to_string())?;
+            let mut forwarded = json!({
+                "figure": deck_val,
+                "svg_path": a.svg_path,
+                "svg_text_to_path": a.svg_text_to_path,
+                "png_path": a.png_path,
+                "png_scale": a.png_scale,
+                "balanced_png": a.balanced_png,
+                "quantize_png": a.quantize_png,
+                "debug_overlay": a.debug_overlay,
+                "pdf_path": a.pdf_path,
+                "pdf_outlined": a.pdf_outlined,
+                "pptx_path": a.pptx_path,
+                "auto_patch": a.auto_patch,
+                "max_iters": a.max_iters,
+                "font_dirs": a.fonts.font_dirs,
+            });
+            if let Some(sf) = a.fonts.system_fonts
+                && let Some(obj) = forwarded.as_object_mut()
+            {
+                obj.insert("system_fonts".into(), json!(sf));
+            }
+            dispatch_tool("build_figure", forwarded, config)
         }
         "build_figure" => {
             #[derive(Deserialize)]

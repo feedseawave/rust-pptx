@@ -1326,33 +1326,15 @@ fn draw_cell_borders_tf(
     tf: Transform,
     scale: f32,
 ) {
-    let x0 = rect.x * scale;
-    let y0 = rect.y * scale;
-    let x1 = rect.right() * scale;
-    let y1 = rect.bottom() * scale;
-    let sides = [
-        (x0, y0, x1, y0, borders.top.as_ref()),
-        (x1, y0, x1, y1, borders.right.as_ref()),
-        (x0, y1, x1, y1, borders.bottom.as_ref()),
-        (x0, y0, x0, y1, borders.left.as_ref()),
-    ];
-    for (ax, ay, bx, by, st_opt) in sides {
-        let Some(st) = st_opt else { continue };
-        if st.width_pt <= 0.0 {
-            continue;
-        }
-        let c = st.color.to_rgba_lossy().with_opacity(opacity);
-        if c.a == 0 {
-            continue;
-        }
+    for seg in crate::draw_common::resolve_border_segments(rect, borders, opacity) {
         let mut pb = PathBuilder::new();
-        pb.move_to(ax, ay);
-        pb.line_to(bx, by);
+        pb.move_to(seg.x0 * scale, seg.y0 * scale);
+        pb.line_to(seg.x1 * scale, seg.y1 * scale);
         if let Some(path) = pb.finish() {
-            let paint = make_solid_paint(c);
+            let paint = make_solid_paint(seg.color);
             let stroke = SkiaStroke {
-                width: (st.width_pt * scale).max(0.8),
-                dash: if st.dashed {
+                width: (seg.width_pt * scale).max(0.8),
+                dash: if seg.dashed {
                     StrokeDash::new(vec![4.0 * scale, 3.0 * scale], 0.0)
                 } else {
                     None
@@ -1418,123 +1400,37 @@ fn draw_surface_pattern(
         None
     };
 
-    match pattern {
-        SurfacePattern::DotGrid {
-            spacing_pt,
+    match crate::draw_common::build_surface_pattern_primitives(rect, pattern, opacity) {
+        crate::draw_common::PatternPrimitives::Empty => {}
+        crate::draw_common::PatternPrimitives::Dots {
+            points,
             radius_pt,
             color,
         } => {
-            let sp = spacing_pt.clamp(4.0, 200.0);
-            let r = (radius_pt.clamp(0.3, 12.0) * scale).max(0.6);
-            let c = color.to_rgba_lossy().with_opacity(opacity);
-            if c.a == 0 {
-                return;
-            }
-            let paint = make_solid_paint(c);
-            let mut y = rect.y + sp * 0.5;
-            while y < rect.bottom() {
-                let mut x = rect.x + sp * 0.5;
-                while x < rect.right() {
-                    if let Some(dot) = PathBuilder::from_circle(x * scale, y * scale, r) {
-                        pixmap.fill_path(&dot, &paint, FillRule::Winding, tf, mask.as_ref());
-                    }
-                    x += sp;
+            let r = (radius_pt * scale).max(0.6);
+            let paint = make_solid_paint(color);
+            for (x, y) in points {
+                if let Some(dot) = PathBuilder::from_circle(x * scale, y * scale, r) {
+                    pixmap.fill_path(&dot, &paint, FillRule::Winding, tf, mask.as_ref());
                 }
-                y += sp;
             }
         }
-        SurfacePattern::LineGrid {
-            spacing_pt,
+        crate::draw_common::PatternPrimitives::Lines {
+            segments,
             width_pt,
             color,
         } => {
-            let sp = spacing_pt.clamp(4.0, 200.0);
-            let c = color.to_rgba_lossy().with_opacity(opacity);
-            if c.a == 0 {
-                return;
-            }
             let mut pb = PathBuilder::new();
-            let mut x = rect.x + sp;
-            while x < rect.right() {
-                pb.move_to(x * scale, rect.y * scale);
-                pb.line_to(x * scale, rect.bottom() * scale);
-                x += sp;
-            }
-            let mut y = rect.y + sp;
-            while y < rect.bottom() {
-                pb.move_to(rect.x * scale, y * scale);
-                pb.line_to(rect.right() * scale, y * scale);
-                y += sp;
-            }
-            if let Some(path) = pb.finish() {
-                let stroke = SkiaStroke {
-                    width: (width_pt.clamp(0.25, 4.0) * scale).max(0.6),
-                    ..SkiaStroke::default()
-                };
-                pixmap.stroke_path(&path, &make_solid_paint(c), &stroke, tf, mask.as_ref());
-            }
-        }
-        SurfacePattern::CrossGrid {
-            spacing_pt,
-            size_pt,
-            width_pt,
-            color,
-        } => {
-            let sp = spacing_pt.clamp(6.0, 200.0);
-            let half = size_pt.clamp(1.0, sp * 0.45) * 0.5;
-            let c = color.to_rgba_lossy().with_opacity(opacity);
-            if c.a == 0 {
-                return;
-            }
-            let mut pb = PathBuilder::new();
-            let mut y = rect.y + sp * 0.5;
-            while y < rect.bottom() {
-                let mut x = rect.x + sp * 0.5;
-                while x < rect.right() {
-                    pb.move_to((x - half) * scale, y * scale);
-                    pb.line_to((x + half) * scale, y * scale);
-                    pb.move_to(x * scale, (y - half) * scale);
-                    pb.line_to(x * scale, (y + half) * scale);
-                    x += sp;
-                }
-                y += sp;
-            }
-            if let Some(path) = pb.finish() {
-                let stroke = SkiaStroke {
-                    width: (width_pt.clamp(0.25, 4.0) * scale).max(0.65),
-                    ..SkiaStroke::default()
-                };
-                pixmap.stroke_path(&path, &make_solid_paint(c), &stroke, tf, mask.as_ref());
-            }
-        }
-        SurfacePattern::DiagonalHatch {
-            spacing_pt,
-            width_pt,
-            color,
-        } => {
-            let sp = spacing_pt.clamp(4.0, 120.0);
-            let c = color.to_rgba_lossy().with_opacity(opacity);
-            if c.a == 0 {
-                return;
-            }
-            let mut pb = PathBuilder::new();
-            let span = rect.width + rect.height;
-            let mut d = 0.0f32;
-            while d < span {
-                let x0 = rect.x + d;
-                let y0 = rect.y;
-                let x1 = rect.x;
-                let y1 = rect.y + d;
+            for (x0, y0, x1, y1) in segments {
                 pb.move_to(x0 * scale, y0 * scale);
                 pb.line_to(x1 * scale, y1 * scale);
-                d += sp;
             }
             if let Some(path) = pb.finish() {
                 let stroke = SkiaStroke {
-                    width: (width_pt.clamp(0.25, 4.0) * scale).max(0.6),
+                    width: (width_pt * scale).max(0.6),
                     ..SkiaStroke::default()
                 };
-                pixmap.stroke_path(&path, &make_solid_paint(c), &stroke, tf, mask.as_ref());
+                pixmap.stroke_path(&path, &make_solid_paint(color), &stroke, tf, mask.as_ref());
             }
         }
     }

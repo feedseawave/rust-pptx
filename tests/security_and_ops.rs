@@ -1,3 +1,5 @@
+mod common;
+
 use rust_pptx::assets::{AssetStore, decode_to_pixmap, encode_pixmap_png, load_asset_from_bytes};
 use rust_pptx::export_pptx::{ExportOptions, export_pptx_to_bytes, export_pptx_to_bytes_with_assets};
 use rust_pptx::ir::{
@@ -893,11 +895,7 @@ fn fix_pptx_resolves_overlapping_and_overflowing_shapes_in_place() {
 
 #[test]
 fn thumbnail_grid_from_imported_pptx_with_fonts() {
-    let candidates = [
-        PathBuf::from(r"C:\Windows\Fonts\segoeui.ttf"),
-        PathBuf::from(r"C:\Windows\Fonts\msyh.ttc"),
-    ];
-    let existing: Vec<PathBuf> = candidates.into_iter().filter(|p| p.exists()).collect();
+    let existing = common::discover_basic_font_paths();
     if existing.is_empty() {
         return;
     }

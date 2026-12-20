@@ -60,6 +60,7 @@ jobs:
           for ENTRY in \
             "rust-pptx-darwin-arm64:@feedseawave/rust-pptx-darwin-arm64" \
             "rust-pptx-darwin-x64:@feedseawave/rust-pptx-darwin-x64" \
+            "rust-pptx-linux-arm64:@feedseawave/rust-pptx-linux-arm64" \
             "rust-pptx-linux-x64:@feedseawave/rust-pptx-linux-x64" \
             "rust-pptx-win32-x64:@feedseawave/rust-pptx-win32-x64" \
             "rust-pptx:rust-pptx"; do

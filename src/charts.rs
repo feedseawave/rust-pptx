@@ -1442,6 +1442,149 @@ fn draw_line(
     }
 }
 
+/// Native editable annotation overlay geometry computed in chart-node coordinates
+/// so backends like `.pptx` (whose `<c:chartSpace>` lacks native forecast bands / reference lines)
+/// can emit aligned native `<p:sp>` overlays matching the PNG/SVG/PDF chart layout.
+#[derive(Debug, Clone)]
+pub enum ChartOverlayShape {
+    /// Translucent vertical regime band (e.g. "2026–2030E Forecast").
+    Band {
+        rect: Rect,
+        fill: Rgba,
+        label: Option<String>,
+        label_color: Rgba,
+    },
+    /// Horizontal reference / threshold rule (e.g. "Current Interconnect Ceiling (1,050 TWh)").
+    HLine {
+        x0: f32,
+        x1: f32,
+        y: f32,
+        color: Rgba,
+        dashed: bool,
+        label: Option<String>,
+        label_below: bool,
+    },
+}
+
+/// Shared plot-area edge fractions `(x, y, w, h)` used by BOTH OOXML `<c:manualLayout>`
+/// and `compute_chart_annotation_overlays` so PowerPoint's plot frame aligns with
+/// native overlay bands and threshold rules to sub-point precision.
+pub(crate) fn ooxml_plot_box_fractions(
+    rect: Rect,
+    title: &str,
+    data: &ChartData,
+) -> (f32, f32, f32, f32) {
+    let has_title = !title.trim().is_empty();
+    let show_legend = data.show_legend && data.series.len() > 1;
+    let has_y_title = data
+        .y_axis_label
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
+    let top_inset = if has_title { 28.0 } else { 10.0 };
+    let bot_inset = if show_legend { 42.0 } else { 24.0 };
+    let left_inset = (if has_y_title { 52.0f32 } else { 38.0f32 }).min(rect.width * 0.25);
+    let right_inset = 12.0;
+
+    let x_frac = (left_inset / rect.width.max(1.0)).clamp(0.04, 0.35);
+    let y_frac = (top_inset / rect.height.max(1.0)).clamp(0.04, 0.35);
+    let w_frac = ((rect.width - left_inset - right_inset) / rect.width.max(1.0)).clamp(0.25, 0.92);
+    let h_frac = ((rect.height - top_inset - bot_inset) / rect.height.max(1.0)).clamp(0.25, 0.88);
+    (x_frac, y_frac, w_frac, h_frac)
+}
+
+/// Compute plot-aligned overlay shapes for `ChartData::annotations` (`VerticalBand` and `HorizontalLine`).
+pub fn compute_chart_annotation_overlays(
+    rect: Rect,
+    title: &str,
+    kind: ChartKind,
+    data: &ChartData,
+    theme: &Theme,
+) -> Vec<ChartOverlayShape> {
+    if data.annotations.is_empty()
+        || matches!(kind, ChartKind::Pie | ChartKind::Doughnut | ChartKind::HorizontalBar)
+        || rect.width < 60.0
+        || rect.height < 40.0
+    {
+        return Vec::new();
+    }
+    let (xf, yf, wf, hf) = ooxml_plot_box_fractions(rect, title, data);
+    let px = rect.x + rect.width * xf;
+    let py = rect.y + rect.height * yf;
+    let pw = (rect.width * wf).max(20.0);
+    let ph = (rect.height * hf).max(20.0);
+
+    let (min_v, max_v) = compute_value_bounds(data, kind);
+    let span = (max_v - min_v).max(1e-6);
+    let y_of = |v: f64| -> f32 {
+        let t = ((v - min_v) / span).clamp(0.0, 1.0) as f32;
+        py + ph * (1.0 - t)
+    };
+    let n_cats = data
+        .categories
+        .len()
+        .max(data.series.iter().map(|s| s.values.len()).max().unwrap_or(0));
+    let x_of = |idx: f32| -> f32 {
+        if n_cats <= 1 {
+            px + pw * 0.5
+        } else {
+            let step = pw / n_cats as f32;
+            px + step * (idx + 0.5)
+        }
+    };
+
+    let mut out = Vec::new();
+    for ann in &data.annotations {
+        match ann {
+            ChartAnnotation::VerticalBand {
+                start_index,
+                end_index,
+                label,
+                color,
+            } => {
+                if n_cats == 0 {
+                    continue;
+                }
+                let x0 = x_of(*start_index).clamp(px, px + pw);
+                let x1 = x_of(*end_index).clamp(px, px + pw);
+                let bx0 = x0.min(x1);
+                let bw = (x1 - x0).abs().max(8.0).min(px + pw - bx0);
+                let fill = color
+                    .as_ref()
+                    .map(|c| c.to_rgba_lossy())
+                    .unwrap_or(Rgba { r: 234, g: 217, b: 184, a: 72 });
+                out.push(ChartOverlayShape::Band {
+                    rect: Rect::new(bx0, py, bw, ph),
+                    fill,
+                    label: label.clone(),
+                    label_color: theme.text_muted.to_rgba_lossy(),
+                });
+            }
+            ChartAnnotation::HorizontalLine {
+                value,
+                label,
+                color,
+                dashed,
+            } => {
+                let y = y_of(*value);
+                let col = color
+                    .as_ref()
+                    .map(|c| c.to_rgba_lossy())
+                    .unwrap_or_else(|| theme.accent.to_rgba_lossy());
+                out.push(ChartOverlayShape::HLine {
+                    x0: px,
+                    x1: px + pw,
+                    y,
+                    color: col,
+                    dashed: *dashed,
+                    label: label.clone(),
+                    label_below: (y - py) < 15.0,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// Emit a native, PowerPoint-editable ECMA-376 `<c:chartSpace>` XML document using inline `<c:strLit>`/`<c:numLit>`.
 pub fn render_chart_xml(
     title: &str,
@@ -1450,7 +1593,7 @@ pub fn render_chart_xml(
     theme: &Theme,
     locale: &str,
 ) -> Result<Vec<u8>, quick_xml::Error> {
-    render_chart_xml_with_workbook(title, kind, data, theme, locale, None)
+    render_chart_xml_with_layout(title, kind, data, theme, locale, None, None)
 }
 
 /// Emit a native ECMA-376 `<c:chartSpace>` XML document. When `external_rel_id` is `Some(rid)`
@@ -1465,7 +1608,27 @@ pub fn render_chart_xml_with_workbook(
     locale: &str,
     external_rel_id: Option<&str>,
 ) -> Result<Vec<u8>, quick_xml::Error> {
+    render_chart_xml_with_layout(title, kind, data, theme, locale, external_rel_id, None)
+}
+
+/// Emit a native ECMA-376 `<c:chartSpace>` XML document with optional plot-frame rectangle
+/// so `<c:plotArea><c:layout><c:manualLayout>` aligns exactly with native DrawingML overlays.
+#[allow(clippy::too_many_arguments)]
+pub fn render_chart_xml_with_layout(
+    title: &str,
+    kind: ChartKind,
+    data: &ChartData,
+    theme: &Theme,
+    locale: &str,
+    external_rel_id: Option<&str>,
+    frame_rect: Option<Rect>,
+) -> Result<Vec<u8>, quick_xml::Error> {
     let use_refs = external_rel_id.is_some();
+    let (fg_rgb, _) = theme.text_primary.to_rgba_lossy().to_ooxml_srgb();
+    let (muted_rgb, _) = theme.text_muted.to_rgba_lossy().to_ooxml_srgb();
+    let (border_rgb, _) = theme.border.to_rgba_lossy().to_ooxml_srgb();
+    let font_face = &theme.latin_font;
+
     let mut w = Writer::new(Cursor::new(Vec::new()));
     w.write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), Some("yes"))))?;
 
@@ -1483,6 +1646,15 @@ pub fn render_chart_xml_with_workbook(
     w.write_event(Event::Start(BytesStart::new("c:chart")))?;
 
     if !title.is_empty() {
+        let title_sz = frame_rect
+            .map(|r| {
+                let by_w = (r.width / 28.0).clamp(9.0, 11.0);
+                let chars = title.chars().count().max(16) as f32;
+                let by_len = (r.width * 0.92) / (chars * 0.56);
+                let pt = by_w.min(by_len).clamp(8.2, 11.0);
+                ((pt * 100.0).round() as u32).to_string()
+            })
+            .unwrap_or_else(|| "1050".to_string());
         w.write_event(Event::Start(BytesStart::new("c:title")))?;
         w.write_event(Event::Start(BytesStart::new("c:tx")))?;
         w.write_event(Event::Start(BytesStart::new("c:rich")))?;
@@ -1492,9 +1664,16 @@ pub fn render_chart_xml_with_workbook(
         w.write_event(Event::Start(BytesStart::new("a:r")))?;
         let mut rpr = BytesStart::new("a:rPr");
         rpr.push_attribute(("lang", locale));
-        rpr.push_attribute(("sz", "1300"));
+        rpr.push_attribute(("sz", title_sz.as_str()));
         rpr.push_attribute(("b", "1"));
-        w.write_event(Event::Empty(rpr))?;
+        w.write_event(Event::Start(rpr))?;
+        w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+        write_val_empty(&mut w, "a:srgbClr", &fg_rgb)?;
+        w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+        let mut lat = BytesStart::new("a:latin");
+        lat.push_attribute(("typeface", font_face.as_str()));
+        w.write_event(Event::Empty(lat))?;
+        w.write_event(Event::End(BytesEnd::new("a:rPr")))?;
         w.write_event(Event::Start(BytesStart::new("a:t")))?;
         w.write_event(Event::Text(BytesText::new(&sanitize_xml_text(title))))?;
         w.write_event(Event::End(BytesEnd::new("a:t")))?;
@@ -1509,20 +1688,48 @@ pub fn render_chart_xml_with_workbook(
         write_val_empty(&mut w, "c:autoTitleDeleted", "1")?;
     }
 
-    w.write_event(Event::Start(BytesStart::new("c:plotArea")))?;
-    w.write_event(Event::Empty(BytesStart::new("c:layout")))?;
-
     let is_radial = matches!(kind, ChartKind::Pie | ChartKind::Doughnut);
     let is_scatter = kind == ChartKind::Scatter;
+    let is_hbar = kind == ChartKind::HorizontalBar;
+
+    w.write_event(Event::Start(BytesStart::new("c:plotArea")))?;
+    if let Some(r) = frame_rect
+        && !is_radial
+        && !is_hbar
+        && !data.annotations.is_empty()
+        && r.width >= 60.0
+        && r.height >= 40.0
+    {
+        let (xf, yf, wf, hf) = ooxml_plot_box_fractions(r, title, data);
+        w.write_event(Event::Start(BytesStart::new("c:layout")))?;
+        w.write_event(Event::Start(BytesStart::new("c:manualLayout")))?;
+        write_val_empty(&mut w, "c:layoutTarget", "inner")?;
+        write_val_empty(&mut w, "c:xMode", "edge")?;
+        write_val_empty(&mut w, "c:yMode", "edge")?;
+        let xs = format!("{xf:.5}");
+        let ys = format!("{yf:.5}");
+        let ws = format!("{wf:.5}");
+        let hs = format!("{hf:.5}");
+        write_val_empty(&mut w, "c:x", &xs)?;
+        write_val_empty(&mut w, "c:y", &ys)?;
+        write_val_empty(&mut w, "c:w", &ws)?;
+        write_val_empty(&mut w, "c:h", &hs)?;
+        w.write_event(Event::End(BytesEnd::new("c:manualLayout")))?;
+        w.write_event(Event::End(BytesEnd::new("c:layout")))?;
+    } else {
+        w.write_event(Event::Empty(BytesStart::new("c:layout")))?;
+    }
 
     match kind {
         ChartKind::Bar | ChartKind::HorizontalBar | ChartKind::Combo => {
             let bar_count = combo_bar_count(kind, data.series.len());
+            let highlight_first_point =
+                is_hbar && bar_count == 1 && data.series.first().is_some_and(|s| s.color.is_none());
             w.write_event(Event::Start(BytesStart::new("c:barChart")))?;
             write_val_empty(
                 &mut w,
                 "c:barDir",
-                if kind == ChartKind::HorizontalBar { "bar" } else { "col" },
+                if is_hbar { "bar" } else { "col" },
             )?;
             write_val_empty(
                 &mut w,
@@ -1531,9 +1738,33 @@ pub fn render_chart_xml_with_workbook(
             )?;
             write_val_empty(&mut w, "c:varyColors", "0")?;
             for (si, ser) in data.series[..bar_count].iter().enumerate() {
-                write_cartesian_series(&mut w, si, ser, &data.categories, theme, false, true, use_refs)?;
+                write_cartesian_series(
+                    &mut w,
+                    si,
+                    ser,
+                    &data.categories,
+                    theme,
+                    SeriesGeom::Bar {
+                        highlight_first_point,
+                    },
+                    false,
+                    None,
+                    use_refs,
+                )?;
             }
-            write_dlbls(&mut w, data.show_values, false)?;
+            write_dlbls(
+                &mut w,
+                data.show_values,
+                false,
+                if is_hbar && data.show_values {
+                    Some("outEnd")
+                } else {
+                    None
+                },
+                &fg_rgb,
+                font_face,
+                locale,
+            )?;
             write_val_empty(&mut w, "c:gapWidth", "80")?;
             if data.stacked {
                 write_val_empty(&mut w, "c:overlap", "100")?;
@@ -1548,9 +1779,19 @@ pub fn render_chart_xml_with_workbook(
                 write_val_empty(&mut w, "c:varyColors", "0")?;
                 for (offset, ser) in data.series[bar_count..].iter().enumerate() {
                     let si = bar_count + offset;
-                    write_cartesian_series(&mut w, si, ser, &data.categories, theme, true, false, use_refs)?;
+                    write_cartesian_series(
+                        &mut w,
+                        si,
+                        ser,
+                        &data.categories,
+                        theme,
+                        SeriesGeom::Line,
+                        data.smooth,
+                        data.show_markers,
+                        use_refs,
+                    )?;
                 }
-                write_dlbls(&mut w, data.show_values, false)?;
+                write_dlbls(&mut w, data.show_values, false, None, &fg_rgb, font_face, locale)?;
                 write_val_empty(&mut w, "c:axId", "1")?;
                 write_val_empty(&mut w, "c:axId", "2")?;
                 w.write_event(Event::End(BytesEnd::new("c:lineChart")))?;
@@ -1561,9 +1802,19 @@ pub fn render_chart_xml_with_workbook(
             write_val_empty(&mut w, "c:grouping", if data.stacked { "stacked" } else { "standard" })?;
             write_val_empty(&mut w, "c:varyColors", "0")?;
             for (si, ser) in data.series.iter().enumerate() {
-                write_cartesian_series(&mut w, si, ser, &data.categories, theme, true, false, use_refs)?;
+                write_cartesian_series(
+                    &mut w,
+                    si,
+                    ser,
+                    &data.categories,
+                    theme,
+                    SeriesGeom::Line,
+                    data.smooth,
+                    data.show_markers,
+                    use_refs,
+                )?;
             }
-            write_dlbls(&mut w, data.show_values, false)?;
+            write_dlbls(&mut w, data.show_values, false, None, &fg_rgb, font_face, locale)?;
             write_val_empty(&mut w, "c:axId", "1")?;
             write_val_empty(&mut w, "c:axId", "2")?;
             w.write_event(Event::End(BytesEnd::new("c:lineChart")))?;
@@ -1573,9 +1824,21 @@ pub fn render_chart_xml_with_workbook(
             write_val_empty(&mut w, "c:grouping", if data.stacked { "stacked" } else { "standard" })?;
             write_val_empty(&mut w, "c:varyColors", "0")?;
             for (si, ser) in data.series.iter().enumerate() {
-                write_cartesian_series(&mut w, si, ser, &data.categories, theme, false, false, use_refs)?;
+                write_cartesian_series(
+                    &mut w,
+                    si,
+                    ser,
+                    &data.categories,
+                    theme,
+                    SeriesGeom::Area {
+                        stacked: data.stacked,
+                    },
+                    false,
+                    None,
+                    use_refs,
+                )?;
             }
-            write_dlbls(&mut w, data.show_values, false)?;
+            write_dlbls(&mut w, data.show_values, false, None, &fg_rgb, font_face, locale)?;
             write_val_empty(&mut w, "c:axId", "1")?;
             write_val_empty(&mut w, "c:axId", "2")?;
             w.write_event(Event::End(BytesEnd::new("c:areaChart")))?;
@@ -1608,7 +1871,7 @@ pub fn render_chart_xml_with_workbook(
                 write_num_data(&mut w, "c:val", &ser.values, val_ref.as_deref())?;
                 w.write_event(Event::End(BytesEnd::new("c:ser")))?;
             }
-            write_dlbls(&mut w, false, data.show_values)?;
+            write_dlbls(&mut w, false, data.show_values, None, &fg_rgb, font_face, locale)?;
             if kind == ChartKind::Doughnut {
                 write_val_empty(&mut w, "c:holeSize", "55")?;
             }
@@ -1650,7 +1913,7 @@ pub fn render_chart_xml_with_workbook(
                 write_num_data(&mut w, "c:yVal", &ser.values, y_ref.as_deref())?;
                 w.write_event(Event::End(BytesEnd::new("c:ser")))?;
             }
-            write_dlbls(&mut w, data.show_values, false)?;
+            write_dlbls(&mut w, data.show_values, false, None, &fg_rgb, font_face, locale)?;
             write_val_empty(&mut w, "c:axId", "1")?;
             write_val_empty(&mut w, "c:axId", "2")?;
             w.write_event(Event::End(BytesEnd::new("c:scatterChart")))?;
@@ -1658,27 +1921,94 @@ pub fn render_chart_xml_with_workbook(
     }
 
     if !is_radial {
-        if is_scatter {
-            write_val_ax(&mut w, "1", "b", "2", false, None, locale)?;
-            write_val_ax(&mut w, "2", "l", "1", true, data.y_axis_label.as_deref(), locale)?;
+        // Lock explicit min/max when annotations include a HorizontalLine so PowerPoint's
+        // auto-scaled Y axis matches `compute_chart_annotation_overlays` identically.
+        let lock_bounds = data
+            .annotations
+            .iter()
+            .any(|a| matches!(a, ChartAnnotation::HorizontalLine { .. }));
+        let (eff_ymin, eff_ymax) = if lock_bounds {
+            let (lo, hi) = compute_value_bounds(data, kind);
+            (Some(lo), Some(hi))
         } else {
-            write_cat_ax(&mut w, "1", "b", "2")?;
-            write_val_ax(&mut w, "2", "l", "1", true, data.y_axis_label.as_deref(), locale)?;
+            (data.y_min, data.y_max)
+        };
+        if is_scatter {
+            write_val_ax(
+                &mut w, "1", "b", "2", false, false, None, None, None, &muted_rgb, &border_rgb,
+                font_face, locale,
+            )?;
+            write_val_ax(
+                &mut w,
+                "2",
+                "l",
+                "1",
+                true,
+                false,
+                data.y_axis_label.as_deref(),
+                eff_ymin,
+                eff_ymax,
+                &muted_rgb,
+                &border_rgb,
+                font_face,
+                locale,
+            )?;
+        } else if is_hbar {
+            // Reversed category axis (`maxMin`) places item 0 at top while keeping `catAx` at `val = 0`
+            // (left edge, `crosses="autoZero"`), and `valAx` crosses at `catAx` max (bottom edge).
+            write_cat_ax(&mut w, "1", "l", "2", true, &muted_rgb, &border_rgb, font_face, locale)?;
+            write_val_ax(
+                &mut w,
+                "2",
+                "b",
+                "1",
+                true,
+                true,
+                data.y_axis_label.as_deref(),
+                eff_ymin,
+                eff_ymax,
+                &muted_rgb,
+                &border_rgb,
+                font_face,
+                locale,
+            )?;
+        } else {
+            write_cat_ax(&mut w, "1", "b", "2", false, &muted_rgb, &border_rgb, font_face, locale)?;
+            write_val_ax(
+                &mut w,
+                "2",
+                "l",
+                "1",
+                true,
+                false,
+                data.y_axis_label.as_deref(),
+                eff_ymin,
+                eff_ymax,
+                &muted_rgb,
+                &border_rgb,
+                font_face,
+                locale,
+            )?;
         }
     }
 
+    // Transparent plotArea (no automatic PowerPoint box outline/fill).
+    write_transparent_sppr(&mut w)?;
     w.write_event(Event::End(BytesEnd::new("c:plotArea")))?;
 
     if data.show_legend && (data.series.len() > 1 || is_radial) {
         w.write_event(Event::Start(BytesStart::new("c:legend")))?;
         write_val_empty(&mut w, "c:legendPos", "b")?;
         write_val_empty(&mut w, "c:overlay", "0")?;
+        write_chart_txpr(&mut w, 800, false, &muted_rgb, font_face, locale)?;
         w.write_event(Event::End(BytesEnd::new("c:legend")))?;
     }
 
     write_val_empty(&mut w, "c:plotVisOnly", "1")?;
     write_val_empty(&mut w, "c:dispBlanksAs", "gap")?;
     w.write_event(Event::End(BytesEnd::new("c:chart")))?;
+    // Transparent chartSpace so slide/card background and behind-chart bands show cleanly through.
+    write_transparent_sppr(&mut w)?;
     if let Some(rid) = external_rel_id {
         let mut ext = BytesStart::new("c:externalData");
         ext.push_attribute(("r:id", rid));
@@ -1690,6 +2020,13 @@ pub fn render_chart_xml_with_workbook(
     Ok(w.into_inner().into_inner())
 }
 
+#[derive(Clone, Copy)]
+enum SeriesGeom {
+    Bar { highlight_first_point: bool },
+    Line,
+    Area { stacked: bool },
+}
+
 #[allow(clippy::too_many_arguments)]
 fn write_cartesian_series<W: std::io::Write>(
     w: &mut Writer<W>,
@@ -1697,8 +2034,9 @@ fn write_cartesian_series<W: std::io::Write>(
     ser: &crate::ir::ChartSeries,
     categories: &[String],
     theme: &Theme,
-    is_line: bool,
-    is_bar: bool,
+    geom: SeriesGeom,
+    smooth: bool,
+    show_markers: Option<bool>,
     use_refs: bool,
 ) -> Result<(), quick_xml::Error> {
     let is = idx.to_string();
@@ -1710,36 +2048,129 @@ fn write_cartesian_series<W: std::io::Write>(
     let tx_ref = use_refs.then(|| format!("Sheet1!${col}$1"));
     write_ser_tx(w, &ser.name, tx_ref.as_deref())?;
     w.write_event(Event::Start(BytesStart::new("c:spPr")))?;
-    if is_line {
+    match geom {
+        SeriesGeom::Line => {
+            let mut ln = BytesStart::new("a:ln");
+            ln.push_attribute(("w", "25400"));
+            w.write_event(Event::Start(ln))?;
+            w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+            write_val_empty(w, "a:srgbClr", &rgb)?;
+            w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+            if ser.dashed {
+                write_val_empty(w, "a:prstDash", "dash")?;
+            }
+            w.write_event(Event::End(BytesEnd::new("a:ln")))?;
+        }
+        SeriesGeom::Area { stacked } => {
+            w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+            let mut clr = BytesStart::new("a:srgbClr");
+            clr.push_attribute(("val", rgb.as_str()));
+            if stacked {
+                w.write_event(Event::Empty(clr))?;
+            } else {
+                w.write_event(Event::Start(clr))?;
+                write_val_empty(w, "a:alpha", "26000")?;
+                w.write_event(Event::End(BytesEnd::new("a:srgbClr")))?;
+            }
+            w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+            let mut ln = BytesStart::new("a:ln");
+            ln.push_attribute(("w", "22225"));
+            w.write_event(Event::Start(ln))?;
+            w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+            write_val_empty(w, "a:srgbClr", &rgb)?;
+            w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+            if ser.dashed {
+                write_val_empty(w, "a:prstDash", "dash")?;
+            }
+            w.write_event(Event::End(BytesEnd::new("a:ln")))?;
+        }
+        SeriesGeom::Bar { .. } => {
+            w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+            write_val_empty(w, "a:srgbClr", &rgb)?;
+            w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+        }
+    }
+    w.write_event(Event::End(BytesEnd::new("c:spPr")))?;
+    if let SeriesGeom::Bar {
+        highlight_first_point,
+    } = geom
+    {
+        write_val_empty(w, "c:invertIfNegative", "0")?;
+        if highlight_first_point {
+            let (accent_rgb, _) = theme.accent.to_rgba_lossy().to_ooxml_srgb();
+            let (muted_rgb, _) = theme.text_muted.to_rgba_lossy().to_ooxml_srgb();
+            for pi in 0..ser.values.len() {
+                let pis = pi.to_string();
+                w.write_event(Event::Start(BytesStart::new("c:dPt")))?;
+                write_val_empty(w, "c:idx", &pis)?;
+                w.write_event(Event::Start(BytesStart::new("c:spPr")))?;
+                w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+                if pi == 0 {
+                    write_val_empty(w, "a:srgbClr", &accent_rgb)?;
+                } else {
+                    let mut clr = BytesStart::new("a:srgbClr");
+                    clr.push_attribute(("val", muted_rgb.as_str()));
+                    w.write_event(Event::Start(clr))?;
+                    write_val_empty(w, "a:alpha", "52000")?;
+                    w.write_event(Event::End(BytesEnd::new("a:srgbClr")))?;
+                }
+                w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+                w.write_event(Event::End(BytesEnd::new("c:spPr")))?;
+                w.write_event(Event::End(BytesEnd::new("c:dPt")))?;
+            }
+        }
+    }
+    if matches!(geom, SeriesGeom::Line) {
+        let draw_m = show_markers.unwrap_or(!smooth);
+        w.write_event(Event::Start(BytesStart::new("c:marker")))?;
+        if draw_m {
+            write_val_empty(w, "c:symbol", "circle")?;
+            write_val_empty(w, "c:size", "5")?;
+            w.write_event(Event::Start(BytesStart::new("c:spPr")))?;
+            w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+            write_val_empty(w, "a:srgbClr", &rgb)?;
+            w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+            w.write_event(Event::Start(BytesStart::new("a:ln")))?;
+            w.write_event(Event::Empty(BytesStart::new("a:noFill")))?;
+            w.write_event(Event::End(BytesEnd::new("a:ln")))?;
+            w.write_event(Event::End(BytesEnd::new("c:spPr")))?;
+        } else {
+            write_val_empty(w, "c:symbol", "none")?;
+        }
+        w.write_event(Event::End(BytesEnd::new("c:marker")))?;
+    }
+    if !ser.error_low.is_empty()
+        && ser.error_low.len() == ser.values.len()
+        && ser.error_high.len() == ser.values.len()
+    {
+        let plus: Vec<f64> = ser
+            .values
+            .iter()
+            .zip(ser.error_high.iter())
+            .map(|(&v, &hi)| (hi - v).max(0.0))
+            .collect();
+        let minus: Vec<f64> = ser
+            .values
+            .iter()
+            .zip(ser.error_low.iter())
+            .map(|(&v, &lo)| (v - lo).max(0.0))
+            .collect();
+        w.write_event(Event::Start(BytesStart::new("c:errBars")))?;
+        write_val_empty(w, "c:errBarType", "both")?;
+        write_val_empty(w, "c:errValType", "cust")?;
+        write_val_empty(w, "c:noEndCap", "0")?;
+        write_num_data(w, "c:plus", &plus, None)?;
+        write_num_data(w, "c:minus", &minus, None)?;
+        w.write_event(Event::Start(BytesStart::new("c:spPr")))?;
         let mut ln = BytesStart::new("a:ln");
-        ln.push_attribute(("w", "25400"));
+        ln.push_attribute(("w", "9525"));
         w.write_event(Event::Start(ln))?;
         w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
         write_val_empty(w, "a:srgbClr", &rgb)?;
         w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
         w.write_event(Event::End(BytesEnd::new("a:ln")))?;
-    } else {
-        w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
-        write_val_empty(w, "a:srgbClr", &rgb)?;
-        w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
-    }
-    w.write_event(Event::End(BytesEnd::new("c:spPr")))?;
-    if is_bar {
-        write_val_empty(w, "c:invertIfNegative", "0")?;
-    }
-    if is_line {
-        w.write_event(Event::Start(BytesStart::new("c:marker")))?;
-        write_val_empty(w, "c:symbol", "circle")?;
-        write_val_empty(w, "c:size", "5")?;
-        w.write_event(Event::Start(BytesStart::new("c:spPr")))?;
-        w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
-        write_val_empty(w, "a:srgbClr", &rgb)?;
-        w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
-        w.write_event(Event::Start(BytesStart::new("a:ln")))?;
-        w.write_event(Event::Empty(BytesStart::new("a:noFill")))?;
-        w.write_event(Event::End(BytesEnd::new("a:ln")))?;
         w.write_event(Event::End(BytesEnd::new("c:spPr")))?;
-        w.write_event(Event::End(BytesEnd::new("c:marker")))?;
+        w.write_event(Event::End(BytesEnd::new("c:errBars")))?;
     }
     if !categories.is_empty() {
         write_cat_data(w, categories, use_refs)?;
@@ -1747,6 +2178,9 @@ fn write_cartesian_series<W: std::io::Write>(
     let val_ref = (use_refs && !ser.values.is_empty())
         .then(|| format!("Sheet1!${col}$2:${col}${}", ser.values.len() + 1));
     write_num_data(w, "c:val", &ser.values, val_ref.as_deref())?;
+    if matches!(geom, SeriesGeom::Line) {
+        write_val_empty(w, "c:smooth", if smooth { "1" } else { "0" })?;
+    }
     w.write_event(Event::End(BytesEnd::new("c:ser")))?;
     Ok(())
 }
@@ -2083,12 +2517,92 @@ fn write_xlsx_num_cell<W: Write>(
     Ok(())
 }
 
+fn write_transparent_sppr<W: std::io::Write>(w: &mut Writer<W>) -> Result<(), quick_xml::Error> {
+    w.write_event(Event::Start(BytesStart::new("c:spPr")))?;
+    w.write_event(Event::Empty(BytesStart::new("a:noFill")))?;
+    w.write_event(Event::Start(BytesStart::new("a:ln")))?;
+    w.write_event(Event::Empty(BytesStart::new("a:noFill")))?;
+    w.write_event(Event::End(BytesEnd::new("a:ln")))?;
+    w.write_event(Event::End(BytesEnd::new("c:spPr")))?;
+    Ok(())
+}
+
+fn write_chart_txpr<W: std::io::Write>(
+    w: &mut Writer<W>,
+    sz_hundredths: u32,
+    bold: bool,
+    rgb: &str,
+    font_face: &str,
+    locale: &str,
+) -> Result<(), quick_xml::Error> {
+    let sz_s = sz_hundredths.to_string();
+    w.write_event(Event::Start(BytesStart::new("c:txPr")))?;
+    w.write_event(Event::Empty(BytesStart::new("a:bodyPr")))?;
+    w.write_event(Event::Empty(BytesStart::new("a:lstStyle")))?;
+    w.write_event(Event::Start(BytesStart::new("a:p")))?;
+    w.write_event(Event::Start(BytesStart::new("a:pPr")))?;
+    let mut def = BytesStart::new("a:defRPr");
+    def.push_attribute(("sz", sz_s.as_str()));
+    def.push_attribute(("b", if bold { "1" } else { "0" }));
+    w.write_event(Event::Start(def))?;
+    w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+    write_val_empty(w, "a:srgbClr", rgb)?;
+    w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+    let mut lat = BytesStart::new("a:latin");
+    lat.push_attribute(("typeface", font_face));
+    w.write_event(Event::Empty(lat))?;
+    w.write_event(Event::End(BytesEnd::new("a:defRPr")))?;
+    w.write_event(Event::End(BytesEnd::new("a:pPr")))?;
+    let mut end_rpr = BytesStart::new("a:endParaRPr");
+    end_rpr.push_attribute(("lang", locale));
+    w.write_event(Event::Empty(end_rpr))?;
+    w.write_event(Event::End(BytesEnd::new("a:p")))?;
+    w.write_event(Event::End(BytesEnd::new("c:txPr")))?;
+    Ok(())
+}
+
+fn write_axis_line_sppr<W: std::io::Write>(
+    w: &mut Writer<W>,
+    rgb: &str,
+    alpha_pct_1000: Option<&str>,
+    width_emu: &str,
+) -> Result<(), quick_xml::Error> {
+    w.write_event(Event::Start(BytesStart::new("c:spPr")))?;
+    let mut ln = BytesStart::new("a:ln");
+    ln.push_attribute(("w", width_emu));
+    w.write_event(Event::Start(ln))?;
+    w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+    if let Some(a) = alpha_pct_1000 {
+        let mut clr = BytesStart::new("a:srgbClr");
+        clr.push_attribute(("val", rgb));
+        w.write_event(Event::Start(clr))?;
+        write_val_empty(w, "a:alpha", a)?;
+        w.write_event(Event::End(BytesEnd::new("a:srgbClr")))?;
+    } else {
+        write_val_empty(w, "a:srgbClr", rgb)?;
+    }
+    w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+    w.write_event(Event::End(BytesEnd::new("a:ln")))?;
+    w.write_event(Event::End(BytesEnd::new("c:spPr")))?;
+    Ok(())
+}
+
 fn write_dlbls<W: std::io::Write>(
     w: &mut Writer<W>,
     show_val: bool,
     show_pct: bool,
+    dlbl_pos: Option<&str>,
+    fg_rgb: &str,
+    font_face: &str,
+    locale: &str,
 ) -> Result<(), quick_xml::Error> {
     w.write_event(Event::Start(BytesStart::new("c:dLbls")))?;
+    if show_val || show_pct {
+        write_chart_txpr(w, 850, true, fg_rgb, font_face, locale)?;
+    }
+    if let Some(pos) = dlbl_pos {
+        write_val_empty(w, "c:dLblPos", pos)?;
+    }
     write_val_empty(w, "c:showLegendKey", "0")?;
     write_val_empty(w, "c:showVal", if show_val { "1" } else { "0" })?;
     write_val_empty(w, "c:showCatName", "0")?;
@@ -2099,23 +2613,32 @@ fn write_dlbls<W: std::io::Write>(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_cat_ax<W: std::io::Write>(
     w: &mut Writer<W>,
     id: &str,
     pos: &str,
     cross_ax: &str,
+    reverse: bool,
+    text_rgb: &str,
+    axis_rgb: &str,
+    font_face: &str,
+    locale: &str,
 ) -> Result<(), quick_xml::Error> {
     w.write_event(Event::Start(BytesStart::new("c:catAx")))?;
     write_val_empty(w, "c:axId", id)?;
     w.write_event(Event::Start(BytesStart::new("c:scaling")))?;
-    write_val_empty(w, "c:orientation", "minMax")?;
+    write_val_empty(w, "c:orientation", if reverse { "maxMin" } else { "minMax" })?;
     w.write_event(Event::End(BytesEnd::new("c:scaling")))?;
     write_val_empty(w, "c:delete", "0")?;
     write_val_empty(w, "c:axPos", pos)?;
     write_val_empty(w, "c:majorTickMark", "none")?;
     write_val_empty(w, "c:minorTickMark", "none")?;
     write_val_empty(w, "c:tickLblPos", "low")?;
+    write_axis_line_sppr(w, axis_rgb, Some("75000"), "9525")?;
+    write_chart_txpr(w, 800, false, text_rgb, font_face, locale)?;
     write_val_empty(w, "c:crossAx", cross_ax)?;
+    // `catAx` always crosses the value axis at 0 (`autoZero`) so bars start from 0 on the left/bottom.
     write_val_empty(w, "c:crosses", "autoZero")?;
     write_val_empty(w, "c:auto", "1")?;
     write_val_empty(w, "c:lblAlgn", "ctr")?;
@@ -2124,33 +2647,40 @@ fn write_cat_ax<W: std::io::Write>(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_val_ax<W: std::io::Write>(
     w: &mut Writer<W>,
     id: &str,
     pos: &str,
     cross_ax: &str,
     gridlines: bool,
+    cross_at_max: bool,
     axis_title: Option<&str>,
+    y_min: Option<f64>,
+    y_max: Option<f64>,
+    text_rgb: &str,
+    axis_rgb: &str,
+    font_face: &str,
     locale: &str,
 ) -> Result<(), quick_xml::Error> {
     w.write_event(Event::Start(BytesStart::new("c:valAx")))?;
     write_val_empty(w, "c:axId", id)?;
     w.write_event(Event::Start(BytesStart::new("c:scaling")))?;
     write_val_empty(w, "c:orientation", "minMax")?;
+    if let Some(mx) = y_max.filter(|v| v.is_finite()) {
+        let s = mx.to_string();
+        write_val_empty(w, "c:max", &s)?;
+    }
+    if let Some(mn) = y_min.filter(|v| v.is_finite()) {
+        let s = mn.to_string();
+        write_val_empty(w, "c:min", &s)?;
+    }
     w.write_event(Event::End(BytesEnd::new("c:scaling")))?;
     write_val_empty(w, "c:delete", "0")?;
     write_val_empty(w, "c:axPos", pos)?;
     if gridlines {
         w.write_event(Event::Start(BytesStart::new("c:majorGridlines")))?;
-        w.write_event(Event::Start(BytesStart::new("c:spPr")))?;
-        let mut ln = BytesStart::new("a:ln");
-        ln.push_attribute(("w", "9525"));
-        w.write_event(Event::Start(ln))?;
-        w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
-        write_val_empty(w, "a:srgbClr", "E2E8F0")?;
-        w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
-        w.write_event(Event::End(BytesEnd::new("a:ln")))?;
-        w.write_event(Event::End(BytesEnd::new("c:spPr")))?;
+        write_axis_line_sppr(w, axis_rgb, Some("38000"), "6350")?;
         w.write_event(Event::End(BytesEnd::new("c:majorGridlines")))?;
     }
     if let Some(t) = axis_title.filter(|s| !s.trim().is_empty()) {
@@ -2163,8 +2693,15 @@ fn write_val_ax<W: std::io::Write>(
         w.write_event(Event::Start(BytesStart::new("a:r")))?;
         let mut rpr = BytesStart::new("a:rPr");
         rpr.push_attribute(("lang", locale));
-        rpr.push_attribute(("sz", "900"));
-        w.write_event(Event::Empty(rpr))?;
+        rpr.push_attribute(("sz", "800"));
+        w.write_event(Event::Start(rpr))?;
+        w.write_event(Event::Start(BytesStart::new("a:solidFill")))?;
+        write_val_empty(w, "a:srgbClr", text_rgb)?;
+        w.write_event(Event::End(BytesEnd::new("a:solidFill")))?;
+        let mut lat = BytesStart::new("a:latin");
+        lat.push_attribute(("typeface", font_face));
+        w.write_event(Event::Empty(lat))?;
+        w.write_event(Event::End(BytesEnd::new("a:rPr")))?;
         w.write_event(Event::Start(BytesStart::new("a:t")))?;
         let clean = sanitize_xml_text(t);
         w.write_event(Event::Text(BytesText::new(clean.as_ref())))?;
@@ -2178,9 +2715,11 @@ fn write_val_ax<W: std::io::Write>(
     }
     write_val_empty(w, "c:majorTickMark", "none")?;
     write_val_empty(w, "c:minorTickMark", "none")?;
-    write_val_empty(w, "c:tickLblPos", "nextTo")?;
+    write_val_empty(w, "c:tickLblPos", if cross_at_max { "low" } else { "nextTo" })?;
+    write_axis_line_sppr(w, axis_rgb, Some("75000"), "9525")?;
+    write_chart_txpr(w, 800, false, text_rgb, font_face, locale)?;
     write_val_empty(w, "c:crossAx", cross_ax)?;
-    write_val_empty(w, "c:crosses", "autoZero")?;
+    write_val_empty(w, "c:crosses", if cross_at_max { "max" } else { "autoZero" })?;
     write_val_empty(w, "c:crossBetween", "between")?;
     w.write_event(Event::End(BytesEnd::new("c:valAx")))?;
     Ok(())

@@ -1,3 +1,5 @@
+mod common;
+
 use rust_pptx::assets::{AssetStore, decode_to_pixmap, load_asset_from_bytes};
 use rust_pptx::critique::{CrossingKind, IssueDetail, critique_deck};
 #[cfg(feature = "pdf")]
@@ -36,31 +38,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn mounted_font_paths() -> Vec<PathBuf> {
-    [
-        r"C:\Windows\Fonts\arial.ttf",
-        r"C:\Windows\Fonts\arialbd.ttf",
-        r"C:\Windows\Fonts\ariali.ttf",
-        r"C:\Windows\Fonts\ariblk.ttf",
-        r"C:\Windows\Fonts\georgia.ttf",
-        r"C:\Windows\Fonts\georgiab.ttf",
-        r"C:\Windows\Fonts\georgiai.ttf",
-        r"C:\Windows\Fonts\georgiaz.ttf",
-        r"C:\Windows\Fonts\STZHONGS.TTF",
-        r"C:\Windows\Fonts\STSONG.TTF",
-        r"C:\Windows\Fonts\segoeui.ttf",
-        r"C:\Windows\Fonts\segoeuib.ttf",
-        r"C:\Windows\Fonts\seguibl.ttf",
-        r"C:\Windows\Fonts\Deng.ttf",
-        r"C:\Windows\Fonts\Dengb.ttf",
-        r"C:\Windows\Fonts\consola.ttf",
-        r"C:\Windows\Fonts\consolab.ttf",
-        r"C:\Windows\Fonts\msyh.ttc",
-        r"C:\Windows\Fonts\msyhbd.ttc",
-    ]
-    .into_iter()
-    .map(PathBuf::from)
-    .filter(|p| p.exists())
-    .collect()
+    common::discover_test_font_paths()
 }
 
 fn mounted_measurer() -> Option<CosmicMeasurer> {

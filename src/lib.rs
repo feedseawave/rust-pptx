@@ -2,6 +2,7 @@ pub mod assets;
 pub mod charts;
 pub mod connectors;
 pub mod critique;
+pub(crate) mod draw_common;
 #[cfg(feature = "pdf")]
 pub mod export_pdf;
 pub mod export_pptx;
@@ -18,3 +19,4 @@ pub mod patch;
 pub mod pipeline;
 pub mod render_png;
 pub mod security;
+pub mod templates;

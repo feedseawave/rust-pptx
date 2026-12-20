@@ -1,0 +1,282 @@
+{
+  "schema_version": "0.2.0",
+  "id": "economist-ai-grid-spread",
+  "title": "Special Briefing — Global AI Power Demand Outpaces Grid Expansion",
+  "locale": "zh-CN",
+  "canvas": {
+    "width_pt": 760,
+    "height_pt": 484,
+    "safe_margin": { "top": 18, "right": 26, "bottom": 16, "left": 26 }
+  },
+  "theme": {
+    "preset": "warm_monocle",
+    "latin_font": "Georgia",
+    "ea_font": "STZhongsong"
+  },
+  "constraints": {
+    "min_font_pt": 8.0,
+    "min_caption_font_pt": 7.5,
+    "min_title_font_pt": 18.0,
+    "min_contrast_normal": 4.5,
+    "min_contrast_large": 3.0,
+    "check_safe_margin": false,
+    "density_target_range": [12.0, 92.0]
+  },
+  "background": "#FAF7F0",
+  "nodes": [
+    {
+      "id": "slug-bar",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 18 },
+      "width": { "pt": 46 },
+      "height": { "pt": 4.5 },
+      "style": { "fill": "#C83E2B" },
+      "kind": { "type": "decor", "role": "accent", "shape": "rect" }
+    },
+    {
+      "id": "kicker",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 28 },
+      "width": { "pt": 440 },
+      "height": { "pt": 13 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "SPECIAL BRIEFING  ·  AI COMPUTE INFRASTRUCTURE & ENERGY ECONOMICS",
+        "text_style": {
+          "font_family": "Arial",
+          "size_pt": 8.0,
+          "weight": "bold",
+          "letter_spacing_pt": 1.4,
+          "color": "#B33120"
+        }
+      }
+    },
+    {
+      "id": "folio",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 548, "y_pt": 28 },
+      "width": { "pt": 184 },
+      "height": { "pt": 13 },
+      "kind": {
+        "type": "body",
+        "role": "caption",
+        "text": "ISSUE 418 · Q3 2026 · PAGE 14",
+        "text_style": {
+          "font_family": "Consolas",
+          "size_pt": 7.8,
+          "align": "right",
+          "letter_spacing_pt": 0.6,
+          "color": "#5C564E"
+        }
+      }
+    },
+    {
+      "id": "headline",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 44 },
+      "width": { "pt": 704 },
+      "height": { "pt": 32 },
+      "kind": {
+        "type": "title",
+        "text": "Global AI Power Demand Outpaces Grid Expansion",
+        "text_style": {
+          "font_family": "Georgia",
+          "size_pt": 23.0,
+          "weight": "bold",
+          "letter_spacing_pt": -0.4,
+          "color": "#1C1917"
+        }
+      }
+    },
+    {
+      "id": "deck",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 77 },
+      "width": { "pt": 704 },
+      "height": { "pt": 18 },
+      "kind": {
+        "type": "subtitle",
+        "text": "Projected hyperscale AI compute electricity demand vs. grid capacity additions (TWh / yr, 2022–2030E)",
+        "text_style": {
+          "font_family": "Georgia",
+          "ea_font_family": "STZhongsong",
+          "size_pt": 10.6,
+          "italic": true,
+          "color": "#57534E"
+        }
+      }
+    },
+    {
+      "id": "masthead-rule",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 100 },
+      "width": { "pt": 704 },
+      "height": { "pt": 1.2 },
+      "style": { "stroke": { "color": "#1C1917", "width_pt": 1.1 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+    },
+
+    {
+      "id": "hero-chart",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 112 },
+      "width": { "pt": 448 },
+      "height": { "pt": 322 },
+      "kind": {
+        "type": "chart_slot",
+        "title": "Hyperscale Data-Center Electricity Demand vs. Grid Headroom (TWh)",
+        "chart_kind": "line",
+        "data_ref": "ai_power_forecast",
+        "data": {
+          "categories": ["2022", "2023", "2024", "2025", "2026E", "2027E", "2028E", "2029E", "2030E"],
+          "x_axis_label": "Calendar Year  (Shaded region: consensus projection)",
+          "y_axis_label": "Annual TWh",
+          "smooth": true,
+          "area_gradient": false,
+          "minimal_axes": true,
+          "direct_labels": true,
+          "show_markers": false,
+          "show_legend": false,
+          "y_min": 0,
+          "y_max": 1400,
+          "series": [
+            {
+              "name": "AI Clusters",
+              "values": [120, 175, 265, 390, 560, 745, 930, 1110, 1285],
+              "error_low": [120, 175, 265, 375, 515, 670, 825, 975, 1120],
+              "error_high": [120, 175, 265, 405, 605, 820, 1035, 1245, 1400],
+              "color": "#C83E2B"
+            },
+            {
+              "name": "General Cloud",
+              "values": [310, 340, 375, 410, 445, 478, 510, 540, 565],
+              "color": "#1B4965"
+            },
+            {
+              "name": "Grid Additions",
+              "values": [480, 535, 595, 660, 720, 775, 830, 890, 955],
+              "color": "#57534E",
+              "dashed": true
+            }
+          ],
+          "annotations": [
+            {
+              "kind": "vertical_band",
+              "start_index": 4,
+              "end_index": 8,
+              "label": "2026–2030E Forecast",
+              "color": "#D49A2A22"
+            },
+            {
+              "kind": "horizontal_line",
+              "value": 1050,
+              "label": "Current Interconnect Ceiling (1,050 TWh)",
+              "color": "#991B1B",
+              "dashed": true
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "col-rule",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 490, "y_pt": 112 },
+      "width": { "pt": 1 },
+      "height": { "pt": 322 },
+      "style": { "stroke": { "color": "#D6CFC2", "width_pt": 0.7 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_v" }
+    },
+
+    {
+      "id": "pull-quote",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 504, "y_pt": 114 },
+      "width": { "pt": 228 },
+      "height": { "pt": 84 },
+      "style": {
+        "borders": { "left": { "color": "#C83E2B", "width_pt": 3.0 } },
+        "padding": { "top": 2, "right": 2, "bottom": 2, "left": 12 }
+      },
+      "kind": {
+        "type": "body",
+        "role": "body",
+        "runs": [
+          { "text": "2.8× ", "font_family": "Georgia", "size_pt": 22.0, "bold": true, "color": "#C83E2B" },
+          { "text": "projected surge\n", "font_family": "Georgia", "size_pt": 10.5, "bold": true, "color": "#1C1917" },
+          { "text": "By 2029, frontier training and inference clusters absorb 68% of net new high-voltage interconnects across North America and East Asia.", "font_family": "Georgia", "size_pt": 8.6, "italic": true, "color": "#44403C" }
+        ],
+        "text_style": { "line_height": 1.38 }
+      }
+    },
+
+    {
+      "id": "region-bars",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 504, "y_pt": 210 },
+      "width": { "pt": 228 },
+      "height": { "pt": 114 },
+      "kind": {
+        "type": "chart_slot",
+        "title": "Regional AI Load Additions (GW, 2028E)",
+        "chart_kind": "horizontal_bar",
+        "data_ref": "regional_gw",
+        "data": {
+          "categories": ["US-East", "China-W", "EU-North", "APAC-Ex"],
+          "minimal_axes": true,
+          "bar_radius_pt": 1.5,
+          "show_values": true,
+          "show_legend": false,
+          "y_min": 0,
+          "y_max": 50,
+          "series": [
+            {
+              "name": "GW",
+              "values": [42, 31, 19, 14]
+            }
+          ]
+        }
+      }
+    },
+
+    {
+      "id": "tufte-tbl",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 504, "y_pt": 332 },
+      "width": { "pt": 228 },
+      "height": { "pt": 102 },
+      "kind": {
+        "type": "table",
+        "grid_lines": "horizontal",
+        "headers": ["Efficiency Metric", "2025", "2030E"],
+        "columns": [
+          { "width": { "fr": 2.0 }, "align": "left" },
+          { "width": { "fr": 0.9 }, "align": "right" },
+          { "width": { "fr": 1.0 }, "align": "right" }
+        ],
+        "header_fill": "#00000000",
+        "border_color": "#1C1917",
+        "header_text_style": { "font_family": "Arial", "size_pt": 8.0, "weight": "bold", "color": "#1C1917" },
+        "cell_text_style": { "font_family": "Georgia", "size_pt": 8.4, "color": "#292524" },
+        "cell_padding": { "top": 4, "right": 3, "bottom": 4, "left": 2 },
+        "rows": [
+          ["Fleet Mean PUE", "1.38", { "text": "1.14", "text_style": { "weight": "bold", "color": "#1B4965" } }],
+          ["Liquid Cooling", "18%", { "text": "64%", "text_style": { "weight": "bold", "color": "#C83E2B" } }],
+          ["Firm Nuclear PPA", "9 GW", { "text": "34 GW", "text_style": { "weight": "bold", "color": "#1C1917" } }]
+        ]
+      }
+    },
+
+    {
+      "id": "foot-rule",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 446 },
+      "width": { "pt": 704 },
+      "height": { "pt": 1 },
+      "style": { "stroke": { "color": "#D6CFC2", "width_pt": 0.7 } },
+      "kind": { "type": "decor", "role": "divider", "shape": "line_h" }
+    },
+    {
+      "id": "source-line",
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 28, "y_pt": 453 },
+      "width": { "pt": 704 },
+      "height": { "pt": 18 },
+      "kind": {
+        "type": "body",
+        "role": "footnote",
+        "text": "Sources: IEA Electricity Outlook 2026; BloombergNEF; PJM / ERCOT / SGCC interconnection queues. Shaded band reflects ±12% algorithmic efficiency variance.",
+        "text_style": { "font_family": "Georgia", "size_pt": 7.8, "color": "#5C564E" }
+      }
+    }
+  ]
+}

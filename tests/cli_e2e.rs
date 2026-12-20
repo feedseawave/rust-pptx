@@ -1,3 +1,5 @@
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -14,18 +16,10 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn font_args() -> Vec<String> {
-    let candidates = [
-        r"C:\Windows\Fonts\segoeui.ttf",
-        r"C:\Windows\Fonts\segoeuib.ttf",
-        r"C:\Windows\Fonts\msyh.ttc",
-        r"C:\Windows\Fonts\msyhbd.ttc",
-    ];
     let mut out = Vec::new();
-    for c in candidates {
-        if PathBuf::from(c).exists() {
-            out.push("--font-dir".into());
-            out.push(c.into());
-        }
+    for c in common::discover_basic_font_paths() {
+        out.push("--font-dir".into());
+        out.push(c.to_string_lossy().into_owned());
     }
     out
 }

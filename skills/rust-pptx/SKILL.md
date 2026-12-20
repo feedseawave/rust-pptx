@@ -11,7 +11,7 @@ description: Generate, audit, auto-fix, preview, and edit native editable `.pptx
   - **SVG** (`--svg` / `--svg-dir`): native vector SVG 1.1 with semantic layer IDs, pre-wrapped editable `<text><tspan>` or `--svg-text-to-path` exact glyph outlines via `ttf-parser`.
   - **PDF** (`--pdf`): pure-Rust font-subsetted vector PDF (`krilla` — Type0/CIDFontType2 + ToUnicode CMap, 100% Ctrl+F searchable & copyable CJK+Latin, IEEE/arXiv ready; `--pdf-outlined` optional).
   - **PNG** (`--png` / `--png-dir`): fast `tiny-skia` / `resvg` previews and contact-sheet thumbnails (`--balanced-png` or `--quantize-png`).
-  - **PPTX** (`--pptx`): native editable ECMA-376 `.pptx` with `<a:spcPts>` exact line spacing, embedded `.xlsx` chart workbooks, native `<a:custGeom>` connectors, dark-slide hyperlink color mapping, and template cloning.
+  - **PPTX** (`--pptx`): native editable ECMA-376 `.pptx` with `<a:spcPts>` exact line spacing, `<a:pattFill>` architectural surface patterns, publication chart OOXML (`<c:smooth>`, `<c:errBars>`, `<a:prstDash>`, dark/light theme `<c:txPr>`, `<c:manualLayout>` + native editable DrawingML forecast band/threshold overlays), embedded `.xlsx` chart workbooks, native `<a:custGeom>` connectors, dark-slide hyperlink color mapping, and template cloning.
 
 ## Font Mounting (Required for Deterministic Shaping)
 
@@ -52,7 +52,22 @@ By default, `rust-pptx` does **not** scan OS fonts. Pass `--font-dir <file-or-di
    ```
    Add `--preserve-slides` to append generated slides after existing slides.
 
-## 2. Create 2D Vector Figures, Cards, Posters & UI Wireframes (`figure`)
+## 2. Fast Path: Populate a Built-In Studio Template (`template`)
+
+Instead of hand-writing a 300-line JSON IR, populate one of the 5 built-in publication/studio templates (`economist_spread`, `linear_kpi_card`, `nature_multipanel`, `bauhaus_poster`, `cad_redline_spec`) with a concise params JSON (all omitted keys keep curated defaults; any node can also be targeted via `node_overrides`):
+
+```bash
+# Inspect template IDs, canvas dimensions, and parameter docs
+rust-pptx template list --json
+
+# Render a parameterized template to SVG + 2x PNG + PDF + editable PPTX
+rust-pptx template build economist_spread \
+  --params params.json \
+  --system-fonts --auto-patch --strict --fail-on-critique \
+  --svg out.svg --png out.png --pdf out.pdf --pptx out.pptx
+```
+
+## 3. Create Custom 2D Vector Figures, Cards, Posters & UI Wireframes (`figure`)
 
 Replaces Figma MCP + blind hand-written SVG for academic figures (`ieee_single`, `ieee_double`, `neurips`, `nature_double`), comparison cards (`card` + `auto_height: true`), posters (`poster_a4`), UI wireframes (`wireframe_desktop`, `wireframe_mobile`, `browser_frame`, `phone_frame`, `badge_circle`), and technical whitepaper diagrams:
 
@@ -70,13 +85,13 @@ rust-pptx figure fig.json \
 - Add `--svg-text-to-path` for zero-font-dependency SVGs (outlines every glyph via `ttf-parser`).
 - Exported `.pdf` embeds subsetted TrueType/OpenType fonts so Chinese + English text is Ctrl+F searchable and copyable.
 
-## 3. PNG Compression Modes
+## 4. PNG Compression Modes
 
 - Default (fast `fdeflate` RGB24): fastest preview during rapid iterations.
 - `--balanced-png`: lossless RGB24 DEFLATE — much smaller with minimal extra wall time (parallel encoding).
 - `--quantize-png`: 8-bit indexed `PLTE` (`<= 256` colors, lossless when unique colors `<= 256`, median-cut otherwise) — smallest PNG files, ideal when sending slide previews to vision LLMs or archiving.
 
-## 4. Audit, Fix & Edit Existing `.pptx` Files
+## 5. Audit, Fix & Edit Existing `.pptx` Files
 
 ```bash
 # Inspect slides, shapes, tables, charts, media, and notes (json or markdown)
@@ -106,7 +121,7 @@ rust-pptx clean repacked.pptx -o cleaned.pptx
 rust-pptx validate cleaned.pptx --critique --strict --font-dir ./fonts
 ```
 
-## 5. MCP Server Integration (Zero-Dependency Stdio JSON-RPC 2.0)
+## 6. MCP Server Integration (Zero-Dependency Stdio JSON-RPC 2.0)
 
 `rust-pptx` includes a built-in MCP server so agents can call structured tools directly without shelling out:
 
@@ -123,8 +138,10 @@ rust-pptx validate cleaned.pptx --critique --strict --font-dir ./fonts
 
 Or invoke the standalone binary directly (`"command": "rust-pptx"`, `"args": ["mcp", "--root", "./workspace", "--system-fonts"]`).
 
-Pass `--root <dir>` when serving untrusted prompts so every per-request file/directory path (and inline asset reference) is strictly confined to `<dir>` (server-startup `--font-dir` flags remain trusted; JSON-RPC lines are capped at 16 MiB). Pass `--font-dir <path>` instead of `--system-fonts` for deterministic containerized setups. Exposed tools:
+Pass `--root <dir>` when serving untrusted prompts so every per-request file/directory path (and inline asset reference) is strictly confined to `<dir>` (server-startup `--font-dir` flags remain trusted; JSON-RPC lines are capped at 16 MiB). Pass `--font-dir <path>` instead of `--system-fonts` for deterministic containerized setups. Exposed tools (12):
 - `get_schemas` — return `layout-ir`, `figure`, and/or `critique-report` JSON Schemas.
+- `list_templates` — list the 5 built-in parameterized Studio Templates, parameter docs, and example payloads.
+- `build_from_template` — populate a built-in Studio Template with concise JSON `params`, run `--critique` / `auto_patch`, and export `.svg`, `.png`, `.pdf`, and/or `.pptx`.
 - `build_figure` — layout a 2D vector Figure/Card/Poster/Wireframe, auto-patch `LABEL_OVERLAP`/`ARROW_CROSSING`/`VIEWBOX_CROP`, and export `.svg`, `.png`, font-subsetted `.pdf`, and/or `.pptx`.
 - `critique_figure` — audit a Figure/Card/Poster/Wireframe JSON object or file.
 - `build_deck` — layout, optional `auto_patch`, render PNGs/SVGs/PDF/thumbnail, export `.pptx`, and validate.
@@ -135,7 +152,7 @@ Pass `--root <dir>` when serving untrusted prompts so every per-request file/dir
 - `replace_pptx` — substitute `{{variables}}` / shape paragraphs (with optional `auto_fix`).
 - `validate_pptx` — OPC/OOXML structural validation (with optional `critique`).
 
-## 6. Common Pitfalls
+## 7. Common Pitfalls
 
 - `render` uses `--scale` (not `--png-scale`, which is `build`'s flag); `render` uses `--png-dir` (not `--out-dir`).
 - For `replace`, `vars.json` shape is `{"variables": {"key": "value"}, "shapes": {"slide-1": {"shape-name": ["paragraph 1"]}}}`.

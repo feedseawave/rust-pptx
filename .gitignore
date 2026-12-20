@@ -1,5 +1,6 @@
 /target
 /out
+/ROADMAP.md
 **/*.rs.bk
 *.pdb
 *.profraw

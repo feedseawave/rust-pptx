@@ -1,6 +1,8 @@
 //! Deterministic, zero-dependency mutational & adversarial fuzz smoke test for `ooxml_read`,
 //! `ooxml_ops`, `assets`, `security`, and `ir` parsers. Runs inside `cargo test` in < 1-2 s.
 
+mod common;
+
 use rust_pptx::assets::load_asset_from_bytes;
 use rust_pptx::ir::Deck;
 use rust_pptx::measure::{ApproximateMeasurer, CosmicMeasurer, FontConfig};
@@ -204,11 +206,7 @@ fn exercise_all(data: &[u8], cosmic: Option<&mut CosmicMeasurer>) {
 
 #[test]
 fn deterministic_mutational_and_adversarial_fuzz_smoke() {
-    let mut cosmic = [r"C:\Windows\Fonts\segoeui.ttf"]
-        .into_iter()
-        .map(std::path::PathBuf::from)
-        .filter(|p| p.exists())
-        .collect::<Vec<_>>();
+    let mut cosmic = common::discover_basic_font_paths();
     let mut cm = if cosmic.is_empty() {
         None
     } else {

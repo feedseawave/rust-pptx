@@ -1,10 +1,14 @@
 use crate::assets::{AssetError, AssetFormat, AssetStore, compute_fit_rects, rasterize_svg_png, sha256_hex};
-use crate::charts::{build_chart_xlsx, render_chart_xml_with_workbook};
+use crate::charts::{
+    ChartOverlayShape, build_chart_xlsx, compute_chart_annotation_overlays,
+    render_chart_xml_with_layout,
+};
 use crate::connectors::{ConnectorSegment, ResolvedConnector};
 use crate::ir::{
     ArrowHead, AspectRatio, BulletMarker, DecorShape, Edges, Fill, HexColor, ImageFit,
-    LineSpacingMode, Rect, Rgba, Shadow, SlideTransition, Stroke, TableGridMode, TextAlign, TextRun,
-    TextStyle, TextWrap, TransitionKind, VerticalAlign, pt_to_emu, pt_to_hundredths,
+    LineSpacingMode, Rect, Rgba, Shadow, SlideTransition, Stroke, SurfacePattern, TableGridMode,
+    TextAlign, TextRun, TextStyle, TextWrap, TransitionKind, VerticalAlign, pt_to_emu,
+    pt_to_hundredths,
 };
 use crate::layout::{ResolvedContent, ResolvedDeck, ResolvedNode, ResolvedSlide, ResolvedTableCell};
 use crate::security::{
@@ -213,6 +217,7 @@ impl PackageEmitter {
         data: &crate::ir::ChartData,
         theme: &crate::ir::Theme,
         locale: &str,
+        frame_rect: Rect,
     ) -> Result<String, ExportError> {
         let num = self.next_chart_num;
         self.next_chart_num += 1;
@@ -239,7 +244,15 @@ impl PackageEmitter {
         } else {
             None
         };
-        let xml = render_chart_xml_with_workbook(title, kind, data, theme, locale, ext_rid)?;
+        let xml = render_chart_xml_with_layout(
+            title,
+            kind,
+            data,
+            theme,
+            locale,
+            ext_rid,
+            Some(frame_rect),
+        )?;
         self.chart_parts.insert(part.clone(), xml);
         Ok(part)
     }
@@ -1193,6 +1206,12 @@ fn render_slide_xml(
     write_grp_sp_header(&mut w)?;
 
     let mut next_shape_id = 2u32;
+    if let Some(pat) = &slide.pattern {
+        let pid = next_shape_id;
+        next_shape_id += 1;
+        let canvas_rect = Rect::new(0.0, 0.0, deck.canvas.width_pt, deck.canvas.height_pt);
+        write_pattern_overlay_shape_ooxml(&mut w, pid, "slide-pattern", canvas_rect, 0.0, pat, 1.0)?;
+    }
     let mut items: Vec<(i32, u8, usize)> =
         Vec::with_capacity(slide.nodes.len() + slide.connectors.len());
     for (i, n) in slide.nodes.iter().enumerate() {
@@ -1679,7 +1698,7 @@ fn write_node_ooxml<W: Write>(
         } => {
             if let Some(chart_data) = data {
                 // Optional card background shape behind chart if fill/stroke requested.
-                if node.style.fill.is_some() || node.style.stroke.is_some() {
+                let chart_shape_id = if node.style.fill.is_some() || node.style.stroke.is_some() {
                     write_shape_open(
                         w,
                         id,
@@ -1696,19 +1715,193 @@ fn write_node_ooxml<W: Write>(
                         opacity,
                     )?;
                     w.write_event(Event::End(BytesEnd::new("p:sp")))?;
-                    let chart_id = *next_id;
+                    let cid = *next_id;
                     *next_id += 1;
-                    let cpart =
-                        emitter.emit_chart(title, *chart_kind, chart_data, &deck.theme, &deck.locale)?;
-                    let target = format!("../{}", cpart.strip_prefix("ppt/").unwrap_or(&cpart));
-                    let rid = rels.add(REL_CHART, target, false);
-                    write_chart_frame_ooxml(w, chart_id, &node.id, node.content_rect, &rid)?;
+                    cid
                 } else {
-                    let cpart =
-                        emitter.emit_chart(title, *chart_kind, chart_data, &deck.theme, &deck.locale)?;
-                    let target = format!("../{}", cpart.strip_prefix("ppt/").unwrap_or(&cpart));
-                    let rid = rels.add(REL_CHART, target, false);
-                    write_chart_frame_ooxml(w, id, &node.id, node.content_rect, &rid)?;
+                    id
+                };
+
+                // Split overlays: regime bands go BEHIND the transparent chart (so curves stay crisp),
+                // while horizontal threshold lines and labels go ON TOP of the chart.
+                let overlays = compute_chart_annotation_overlays(
+                    node.content_rect,
+                    title,
+                    *chart_kind,
+                    chart_data,
+                    &deck.theme,
+                );
+                for (oi, ov) in overlays.iter().enumerate() {
+                    if let ChartOverlayShape::Band {
+                        rect: brect,
+                        fill: bfill,
+                        label: blabel,
+                        label_color,
+                    } = ov
+                    {
+                        let bid = *next_id;
+                        *next_id += 1;
+                        let bname = format!("{}-ann-band-{oi}", node.id);
+                        let bhex = Fill::Solid(HexColor(bfill.with_opacity(opacity).to_hex()));
+                        write_shape_open(
+                            w,
+                            bid,
+                            &bname,
+                            None,
+                            false,
+                            *brect,
+                            DecorShape::Rect,
+                            0.0,
+                            0.0,
+                            Some(&bhex),
+                            None,
+                            None,
+                            1.0,
+                        )?;
+                        if let Some(txt) = blabel.as_deref().filter(|s| !s.trim().is_empty()) {
+                            let mut ts = deck.theme.typography.caption.clone();
+                            ts.size_pt = 7.5;
+                            ts.align = TextAlign::Center;
+                            ts.valign = VerticalAlign::Top;
+                            write_tx_body_start(
+                                w,
+                                Edges::hv(2.0, 2.5),
+                                TextWrap::None,
+                                VerticalAlign::Top,
+                            )?;
+                            write_paragraph(
+                                w,
+                                txt,
+                                &[],
+                                &ts,
+                                label_color.with_opacity(opacity),
+                                deck,
+                                &deck.theme.latin_font,
+                                &deck.theme.ea_font,
+                                None,
+                                0,
+                                0.0,
+                                0.0,
+                                emitter,
+                                rels,
+                            )?;
+                            w.write_event(Event::End(BytesEnd::new("p:txBody")))?;
+                        }
+                        w.write_event(Event::End(BytesEnd::new("p:sp")))?;
+                    }
+                }
+
+                let cpart = emitter.emit_chart(
+                    title,
+                    *chart_kind,
+                    chart_data,
+                    &deck.theme,
+                    &deck.locale,
+                    node.content_rect,
+                )?;
+                let target = format!("../{}", cpart.strip_prefix("ppt/").unwrap_or(&cpart));
+                let rid = rels.add(REL_CHART, target, false);
+                write_chart_frame_ooxml(w, chart_shape_id, &node.id, node.content_rect, &rid)?;
+
+                for (oi, ov) in overlays.into_iter().enumerate() {
+                    if let ChartOverlayShape::HLine {
+                        x0,
+                        x1,
+                        y,
+                        color,
+                        dashed,
+                        label,
+                        label_below,
+                    } = ov
+                    {
+                        let lid = *next_id;
+                        *next_id += 1;
+                        let lname = format!("{}-ann-line-{oi}", node.id);
+                        let lstroke = Stroke {
+                            color: HexColor(color.to_hex()),
+                            width_pt: 1.0,
+                            dashed,
+                        };
+                        write_shape_open(
+                            w,
+                            lid,
+                            &lname,
+                            None,
+                            false,
+                            Rect::new(x0, y, (x1 - x0).max(2.0), 0.0),
+                            DecorShape::LineH,
+                            0.0,
+                            0.0,
+                            None,
+                            Some(&lstroke),
+                            None,
+                            opacity,
+                        )?;
+                        w.write_event(Event::End(BytesEnd::new("p:sp")))?;
+                        if let Some(txt) = label.filter(|s| !s.trim().is_empty()) {
+                            let tid = *next_id;
+                            *next_id += 1;
+                            let tname = format!("{}-ann-lbl-{oi}", node.id);
+                            let ly = if label_below {
+                                y + 1.5
+                            } else {
+                                (y - 12.5).max(node.content_rect.y)
+                            };
+                            let lrect = Rect::new(x0 + 3.0, ly, (x1 - x0 - 6.0).max(40.0), 12.0);
+                            write_shape_open(
+                                w,
+                                tid,
+                                &tname,
+                                None,
+                                true,
+                                lrect,
+                                DecorShape::Rect,
+                                0.0,
+                                0.0,
+                                None,
+                                None,
+                                None,
+                                opacity,
+                            )?;
+                            let mut ts = deck.theme.typography.caption.clone();
+                            ts.size_pt = 7.5;
+                            ts.weight = crate::ir::FontWeight::Bold;
+                            ts.align = if label_below {
+                                TextAlign::Right
+                            } else {
+                                TextAlign::Left
+                            };
+                            ts.valign = if label_below {
+                                VerticalAlign::Top
+                            } else {
+                                VerticalAlign::Bottom
+                            };
+                            write_tx_body_start(
+                                w,
+                                Edges::uniform(0.0),
+                                TextWrap::None,
+                                ts.valign,
+                            )?;
+                            write_paragraph(
+                                w,
+                                &txt,
+                                &[],
+                                &ts,
+                                color.with_opacity(opacity),
+                                deck,
+                                &deck.theme.latin_font,
+                                &deck.theme.ea_font,
+                                None,
+                                0,
+                                0.0,
+                                0.0,
+                                emitter,
+                                rels,
+                            )?;
+                            w.write_event(Event::End(BytesEnd::new("p:txBody")))?;
+                            w.write_event(Event::End(BytesEnd::new("p:sp")))?;
+                        }
+                    }
                 }
             } else {
                 let descr = format!("rust-pptx:chart-slot kind={chart_kind:?} data_ref={data_ref}");
@@ -1898,57 +2091,53 @@ fn write_node_ooxml<W: Write>(
         }
     }
 
+    if let Some(pat) = &node.style.pattern {
+        let pid = *next_id;
+        *next_id += 1;
+        let pname = format!("{}-pattern", node.id);
+        write_pattern_overlay_shape_ooxml(
+            w,
+            pid,
+            &pname,
+            node.rect,
+            node.style.radius_pt,
+            pat,
+            opacity,
+        )?;
+    }
+
     if let Some(borders) = &node.style.borders {
-        let edges = [
-            (
-                "top",
-                Rect::new(node.rect.x, node.rect.y, node.rect.width, 0.0),
-                DecorShape::LineH,
-                borders.top.as_ref(),
-            ),
-            (
-                "bottom",
-                Rect::new(node.rect.x, node.rect.bottom(), node.rect.width, 0.0),
-                DecorShape::LineH,
-                borders.bottom.as_ref(),
-            ),
-            (
-                "left",
-                Rect::new(node.rect.x, node.rect.y, 0.0, node.rect.height),
-                DecorShape::LineV,
-                borders.left.as_ref(),
-            ),
-            (
-                "right",
-                Rect::new(node.rect.right(), node.rect.y, 0.0, node.rect.height),
-                DecorShape::LineV,
-                borders.right.as_ref(),
-            ),
-        ];
-        for (side_name, edge_rect, shape, st_opt) in edges {
-            if let Some(st) = st_opt
-                && st.width_pt > 0.0
-            {
-                let bid = *next_id;
-                *next_id += 1;
-                let bname = format!("{}-border-{side_name}", node.id);
-                write_shape_open(
-                    w,
-                    bid,
-                    &bname,
-                    None,
-                    false,
-                    edge_rect,
-                    shape,
-                    0.0,
-                    0.0,
-                    None,
-                    Some(st),
-                    None,
-                    opacity,
-                )?;
-                w.write_event(Event::End(BytesEnd::new("p:sp")))?;
-            }
+        for seg in crate::draw_common::resolve_border_segments(node.rect, borders, opacity) {
+            let bid = *next_id;
+            *next_id += 1;
+            let bname = format!("{}-border-{}", node.id, seg.side);
+            let is_h = seg.side == "top" || seg.side == "bottom";
+            let edge_rect = if is_h {
+                Rect::new(seg.x0, seg.y0, (seg.x1 - seg.x0).abs(), 0.0)
+            } else {
+                Rect::new(seg.x0, seg.y0, 0.0, (seg.y1 - seg.y0).abs())
+            };
+            let st = Stroke {
+                color: HexColor(seg.color.to_hex()),
+                width_pt: seg.width_pt,
+                dashed: seg.dashed,
+            };
+            write_shape_open(
+                w,
+                bid,
+                &bname,
+                None,
+                false,
+                edge_rect,
+                if is_h { DecorShape::LineH } else { DecorShape::LineV },
+                0.0,
+                0.0,
+                None,
+                Some(&st),
+                None,
+                1.0,
+            )?;
+            w.write_event(Event::End(BytesEnd::new("p:sp")))?;
         }
     }
 
@@ -2138,6 +2327,87 @@ fn write_shape_open<W: Write>(
     }
 
     w.write_event(Event::End(BytesEnd::new("p:spPr")))?;
+    Ok(())
+}
+
+fn write_pattern_overlay_shape_ooxml<W: Write>(
+    w: &mut Writer<W>,
+    id: u32,
+    name: &str,
+    rect: Rect,
+    radius_pt: f32,
+    pattern: &SurfacePattern,
+    opacity: f32,
+) -> Result<(), ExportError> {
+    let (prst, fg_hex, alpha_scale) = match pattern {
+        SurfacePattern::DotGrid { color, .. } => ("pct5", color, 0.75f32),
+        SurfacePattern::LineGrid { spacing_pt, color, .. } => (
+            if *spacing_pt >= 24.0 { "lgGrid" } else { "smGrid" },
+            color,
+            0.70f32,
+        ),
+        SurfacePattern::CrossGrid { spacing_pt, color, .. } => (
+            if *spacing_pt >= 24.0 { "lgGrid" } else { "smGrid" },
+            color,
+            0.40f32,
+        ),
+        SurfacePattern::DiagonalHatch { color, .. } => ("ltUpDiag", color, 1.0f32),
+    };
+    let fg = fg_hex
+        .to_rgba_lossy()
+        .with_opacity((opacity * alpha_scale).clamp(0.06, 1.0));
+    let (rgb, alpha) = fg.to_ooxml_srgb();
+
+    w.write_event(Event::Start(BytesStart::new("p:sp")))?;
+    w.write_event(Event::Start(BytesStart::new("p:nvSpPr")))?;
+    let mut cnv = BytesStart::new("p:cNvPr");
+    let id_s = id.to_string();
+    let cname = sanitize_xml_text(name);
+    cnv.push_attribute(("id", id_s.as_str()));
+    cnv.push_attribute(("name", cname.as_ref()));
+    w.write_event(Event::Empty(cnv))?;
+    w.write_event(Event::Empty(BytesStart::new("p:cNvSpPr")))?;
+    w.write_event(Event::Empty(BytesStart::new("p:nvPr")))?;
+    w.write_event(Event::End(BytesEnd::new("p:nvSpPr")))?;
+
+    w.write_event(Event::Start(BytesStart::new("p:spPr")))?;
+    write_xfrm(w, "a:xfrm", rect, 0.0)?;
+    write_prst_geom(w, DecorShape::Rect, rect, radius_pt)?;
+
+    let mut pf = BytesStart::new("a:pattFill");
+    pf.push_attribute(("prst", prst));
+    w.write_event(Event::Start(pf))?;
+    w.write_event(Event::Start(BytesStart::new("a:fgClr")))?;
+    let mut fg_el = BytesStart::new("a:srgbClr");
+    fg_el.push_attribute(("val", rgb.as_str()));
+    if let Some(a) = alpha {
+        w.write_event(Event::Start(fg_el))?;
+        let mut a_el = BytesStart::new("a:alpha");
+        let a_s = a.to_string();
+        a_el.push_attribute(("val", a_s.as_str()));
+        w.write_event(Event::Empty(a_el))?;
+        w.write_event(Event::End(BytesEnd::new("a:srgbClr")))?;
+    } else {
+        w.write_event(Event::Empty(fg_el))?;
+    }
+    w.write_event(Event::End(BytesEnd::new("a:fgClr")))?;
+
+    w.write_event(Event::Start(BytesStart::new("a:bgClr")))?;
+    let mut bg_el = BytesStart::new("a:srgbClr");
+    bg_el.push_attribute(("val", "FFFFFF"));
+    w.write_event(Event::Start(bg_el))?;
+    let mut a0 = BytesStart::new("a:alpha");
+    a0.push_attribute(("val", "0"));
+    w.write_event(Event::Empty(a0))?;
+    w.write_event(Event::End(BytesEnd::new("a:srgbClr")))?;
+    w.write_event(Event::End(BytesEnd::new("a:bgClr")))?;
+    w.write_event(Event::End(BytesEnd::new("a:pattFill")))?;
+
+    w.write_event(Event::Start(BytesStart::new("a:ln")))?;
+    w.write_event(Event::Empty(BytesStart::new("a:noFill")))?;
+    w.write_event(Event::End(BytesEnd::new("a:ln")))?;
+    w.write_event(Event::End(BytesEnd::new("p:spPr")))?;
+    w.write_event(Event::End(BytesEnd::new("p:sp")))?;
     Ok(())
 }
 

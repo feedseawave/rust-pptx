@@ -317,26 +317,8 @@ impl<'a> SvgWriter<'a> {
     }
 
     fn write_cell_borders(&mut self, rect: Rect, cb: &CellBorders, opacity: f32) {
-        let sides = [
-            (rect.x, rect.y, rect.right(), rect.y, cb.top.as_ref()),
-            (rect.right(), rect.y, rect.right(), rect.bottom(), cb.right.as_ref()),
-            (rect.x, rect.bottom(), rect.right(), rect.bottom(), cb.bottom.as_ref()),
-            (rect.x, rect.y, rect.x, rect.bottom(), cb.left.as_ref()),
-        ];
-        for (ax, ay, bx, by, st_opt) in sides {
-            if let Some(st) = st_opt
-                && st.width_pt > 0.0
-            {
-                self.write_line(
-                    ax,
-                    ay,
-                    bx,
-                    by,
-                    st.color.to_rgba_lossy().with_opacity(opacity),
-                    st.width_pt,
-                    st.dashed,
-                );
-            }
+        for seg in crate::draw_common::resolve_border_segments(rect, cb, opacity) {
+            self.write_line(seg.x0, seg.y0, seg.x1, seg.y1, seg.color, seg.width_pt, seg.dashed);
         }
     }
 

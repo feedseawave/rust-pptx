@@ -1,3 +1,5 @@
+mod common;
+
 use rust_pptx::assets::{
     AssetError, AssetFormat, AssetStore, compute_fit_rects, decode_to_pixmap, detect_format,
     encode_pixmap_png, load_asset_from_bytes, rasterize_svg_pixmap, rasterize_svg_png,
@@ -54,13 +56,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn mounted_measurer() -> Option<CosmicMeasurer> {
-    let candidates = [
-        PathBuf::from(r"C:\Windows\Fonts\segoeui.ttf"),
-        PathBuf::from(r"C:\Windows\Fonts\segoeuib.ttf"),
-        PathBuf::from(r"C:\Windows\Fonts\msyh.ttc"),
-        PathBuf::from(r"C:\Windows\Fonts\msyhbd.ttc"),
-    ];
-    let existing: Vec<PathBuf> = candidates.into_iter().filter(|p| p.exists()).collect();
+    let existing = common::discover_basic_font_paths();
     if existing.is_empty() {
         return None;
     }

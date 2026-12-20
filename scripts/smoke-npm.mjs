@@ -59,7 +59,7 @@ async function testMcpStdio(launcher, env) {
         const toolsResp = JSON.parse(lines[1]);
         assert.equal(toolsResp.id, 2);
         const tools = toolsResp.result?.tools ?? [];
-        assert.equal(tools.length, 10, `expected 10 MCP tools, got ${tools.length}`);
+        assert.equal(tools.length, 12, `expected 12 MCP tools, got ${tools.length}`);
         resolve({ server: initResp.result.serverInfo, toolCount: tools.length });
       } catch (err) {
         reject(err);

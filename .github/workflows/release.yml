@@ -19,6 +19,10 @@ jobs:
             os: ubuntu-latest
             bin: rust-pptx
             archive: tar.gz
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+            bin: rust-pptx
+            archive: tar.gz
           - target: aarch64-apple-darwin
             os: macos-latest
             bin: rust-pptx
@@ -134,6 +138,7 @@ jobs:
           for ENTRY in \
             "rust-pptx-darwin-arm64:@feedseawave/rust-pptx-darwin-arm64" \
             "rust-pptx-darwin-x64:@feedseawave/rust-pptx-darwin-x64" \
+            "rust-pptx-linux-arm64:@feedseawave/rust-pptx-linux-arm64" \
             "rust-pptx-linux-x64:@feedseawave/rust-pptx-linux-x64" \
             "rust-pptx-win32-x64:@feedseawave/rust-pptx-win32-x64" \
             "rust-pptx:rust-pptx"; do

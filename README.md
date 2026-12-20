@@ -1,6 +1,6 @@
 # rust-pptx
 
-**A single 7.56 MiB pure-Rust layout, audit, and export engine for native `.pptx`, `.svg`, `.png`, and searchable `.pdf` — built for AI agents and deterministic publishing.**
+**A single ~7.7 MiB pure-Rust layout, audit, and export engine for native `.pptx`, `.svg`, `.png`, and searchable `.pdf` — built for AI agents and deterministic publishing.**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -8,7 +8,7 @@
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#1-install-or-run)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbid-brightgreen.svg)](Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE-MIT)
-[![MCP Ready](https://img.shields.io/badge/MCP-10%20tools%20built--in-6366f1.svg)](#mcp-server-claude-desktop--cursor)
+[![MCP Ready](https://img.shields.io/badge/MCP-12%20tools%20built--in-6366f1.svg)](#mcp-server-claude-desktop--cursor)
 
 ---
 
@@ -17,7 +17,7 @@
 </p>
 
 > **Zero Figma. Zero headless Chrome. Zero LibreOffice. Zero Python.**
-> Every piece above — starting with an *Economist*-style editorial whitepaper spread (`101 ms`) and a Swiss Bauhaus A4 poster (`141 ms`), alongside a *Nature*-style multi-panel figure, a *Linear*-style dark telemetry card, and a CAD redline UI spec — compiles from structured JSON IR to **native editable PPTX + SVG + 2× PNG + Ctrl+F searchable PDF** in **101–212 ms** using a single 7.56 MiB binary.
+> Every piece above — starting with an *Economist*-style editorial whitepaper spread and a Swiss Bauhaus A4 poster, alongside a *Nature*-style multi-panel figure, a *Linear*-style dark telemetry card, and a CAD redline UI spec — is also built right into the binary as a **parameterized Studio Template** (`rust-pptx template build`) and compiles to **native editable PPTX + SVG + 2× PNG + Ctrl+F searchable PDF** in **~100–350 ms** using a single ~6.5–8.5 MiB binary (7.74 MiB on Windows x64).
 
 ---
 
@@ -43,12 +43,12 @@ In the real run above, `rust-pptx` detected **7 errors** (`TEXT_OVERFLOW`, `ELEM
 
 | Capability | `rust-pptx` | `python-pptx` + LibreOffice | Figma Desktop MCP | Raw LLM SVG |
 |---|---|---|---|---|
-| **Runtime footprint** | **7.56 MiB** single binary | ~1.5 GB (Python + LO + JVM/fonts) | Heavy desktop app + OAuth | None, but no layout engine |
-| **End-to-end 4-format export** | **101–212 ms** (SVG + 2× PNG + PDF + PPTX) | 3–12 s (cold headless LO) | Seconds + network round-trips | Unmeasured |
+| **Runtime footprint** | **~6.5–8.5 MiB** single binary (7.74 MiB win64) | ~1.5 GB (Python + LO + JVM/fonts) | Heavy desktop app + OAuth | None, but no layout engine |
+| **End-to-end 4-format export** | **~100–350 ms** (SVG + 2× PNG + PDF + PPTX) | 3–12 s (cold headless LO) | Seconds + network round-trips | Unmeasured |
 | **Anti-overlap & self-healing** | **`--critique` (9 issue codes) + `--auto-patch`** | None | Manual | None |
-| **CJK + Latin exact shaping** | `cosmic-text` + explicit `--font-dir` + missing-glyph report | OS-dependent drift | Desktop fonts only | Guessed char widths |
-| **Editable `.pptx` + Searchable `.pdf`** | Native OOXML + Type0/CID subsetted PDF | PPTX only (LO PDF drifts) | Export-only | SVG only |
-| **AI Agent interface** | **10 built-in stdio MCP tools** + Draft 2020-12 JSON Schemas | Custom glue code | Desktop-bound | Prompt-only |
+| **CJK + Latin exact shaping** | `cosmic-text` + explicit `--font-dir` + cross-OS font aliases | OS-dependent drift | Desktop fonts only | Guessed char widths |
+| **Editable `.pptx` + Searchable `.pdf`** | Native OOXML (patterns, splines, error bars, overlays) + subsetted PDF | PPTX only (LO PDF drifts) | Export-only | SVG only |
+| **AI Agent interface** | **12 built-in stdio MCP tools** + 5 parameterized Studio Templates + JSON Schemas | Custom glue code | Desktop-bound | Prompt-only |
 
 ---
 
@@ -66,15 +66,30 @@ npx -y rust-pptx --help
 npm install -g rust-pptx
 ```
 
-Or download a standalone binary from [GitHub Releases](../../releases) (Linux x64, macOS arm64/x64, Windows x64), or build from source (Rust 1.89+):
+Or download a standalone binary from [GitHub Releases](../../releases) (Linux x64/arm64, macOS arm64/x64, Windows x64), or build from source (Rust 1.89+):
 
 ```bash
 cargo build --release --bin rust-pptx
 ```
 
-### 2. Render a Publication Figure to All 4 Formats
+### 2. Populate a Built-In Studio Template (Zero Hand-Written IR)
 
-By default `rust-pptx` never silently scans OS fonts so builds are reproducible across CI and containers. Mount explicit font files/dirs with `--font-dir`, or opt into OS fonts with `--system-fonts`:
+Generate any of the 5 flagship studio layouts (`economist_spread`, `linear_kpi_card`, `nature_multipanel`, `bauhaus_poster`, `cad_redline_spec`) with a tiny JSON payload — omitted fields keep curated defaults:
+
+```bash
+# Discover all 5 built-in templates and their parameter schemas
+rust-pptx template list --json
+
+# Render Economist-style spread to all 4 formats with custom overrides (or omit --params for defaults)
+rust-pptx template build economist_spread \
+  --params my_briefing.json \
+  --system-fonts --auto-patch --strict --fail-on-critique \
+  --svg out/spread.svg --png out/spread.png --pdf out/spread.pdf --pptx out/spread.pptx
+```
+
+### 3. Render a Custom Figure IR to All 4 Formats
+
+By default `rust-pptx` never silently scans OS fonts so builds are reproducible across CI and containers. Mount explicit font files/dirs with `--font-dir`, or opt into OS fonts with `--system-fonts` (metric-compatible aliases automatically map Windows/macOS/Linux sans, serif, mono, and CJK families across platforms):
 
 ```bash
 # Compile Nature-style MoE figure -> SVG + 2x PNG + searchable PDF + editable PPTX + critique
@@ -90,7 +105,7 @@ rust-pptx figure examples/fig_paper_ieee.json \
 
 Pass `--svg-text-to-path` to outline every glyph via `ttf-parser` for zero-font-dependency SVGs.
 
-### 3. Build, Audit & Self-Heal a Presentation Deck
+### 4. Build, Audit & Self-Heal a Presentation Deck
 
 ```bash
 rust-pptx build examples/sample_deck.json \
@@ -102,7 +117,7 @@ rust-pptx build examples/sample_deck.json \
   --pptx out/deck.pptx --validate-pptx
 ```
 
-### 4. Inspect, Fix, or Edit an Existing `.pptx`
+### 5. Inspect, Fix, or Edit an Existing `.pptx`
 
 ```bash
 # Audit and repair an existing PowerPoint deck in place (fixes overlap, overflow, spcPct drift)
@@ -123,7 +138,7 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 
 ## MCP Server (Claude Desktop / Cursor / Agents)
 
-`rust-pptx` ships a zero-dependency stdio JSON-RPC 2.0 MCP server exposing **10 structured tools** (`get_schemas`, `build_figure`, `critique_figure`, `build_deck`, `critique_deck`, `fix_pptx`, `render_pptx`, `inspect_pptx`, `replace_pptx`, `validate_pptx`):
+`rust-pptx` ships a zero-dependency stdio JSON-RPC 2.0 MCP server exposing **12 structured tools** (`get_schemas`, `list_templates`, `build_from_template`, `build_figure`, `critique_figure`, `build_deck`, `critique_deck`, `fix_pptx`, `render_pptx`, `inspect_pptx`, `replace_pptx`, `validate_pptx`):
 
 ```json
 {
@@ -172,8 +187,8 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 ### Visual Primitives Built Into All Four Backends
 
 - **Layout & Connectors**: Flex/Grid + absolute positioning, 12 canvas presets (`16:9`, `4:3`, `ieee_single`, `ieee_double`, `neurips`, `nature_double`, `poster_a4`, `card` with `auto_height`, `wireframe_desktop`, `wireframe_mobile`), straight / elbow / cubic Bezier / bracket connectors with anchor routing and automatic obstacle avoidance.
-- **Editorial Surface & Typography**: Linear & radial gradients (`Fill::Radial`), 4 architectural surface patterns (`dot_grid`, `line_grid`, `cross_grid`, `diagonal_hatch`), pure safe-Rust 3-pass separable Gaussian blur drop shadows, per-side editorial borders (`BoxStyle.borders`), horizontal-only Booktabs/Tufte tables (`grid_lines: "horizontal"`), letter-spacing tracking (`letter_spacing_pt`), `FontWeight::Black`, and 5 curated non-slop theme presets (`nature_academic`, `swiss_editorial`, `linear_obsidian`, `blueprint_spec`, `warm_monocle`).
-- **Publication Vector Charts**: Bar, HorizontalBar, Line, Area, Pie, Doughnut, Scatter, and Combo — with Fritsch–Carlson monotone cubic splines (`smooth`), `±1σ` shaded confidence ribbons, whisker error bars, vertical alpha gradient washes, vertical forecast bands, auto-avoiding horizontal reference lines, direct end-of-line series labels, and embedded `.xlsx` workbooks in `.pptx`.
+- **Editorial Surface & Typography**: Linear & radial gradients (`Fill::Radial`), 4 architectural surface patterns (`dot_grid`, `line_grid`, `cross_grid`, `diagonal_hatch` — exported to SVG, PNG, PDF, and native OOXML `<a:pattFill>`), soft Gaussian drop shadows in PNG/SVG/PDF/PPTX, per-side editorial borders (`BoxStyle.borders`), horizontal-only Booktabs/Tufte tables (`grid_lines: "horizontal"`), letter-spacing tracking (`letter_spacing_pt`), `FontWeight::Black`, cross-OS metric-compatible font family aliasing, and 5 curated non-slop theme presets (`nature_academic`, `swiss_editorial`, `linear_obsidian`, `blueprint_spec`, `warm_monocle`).
+- **Publication Vector Charts**: Bar, HorizontalBar, Line, Area, Pie, Doughnut, Scatter, and Combo — with Fritsch–Carlson monotone cubic splines (`<c:smooth>`), `±1σ` shaded confidence ribbons & custom OOXML `<c:errBars>`, dashed `<a:prstDash>` series, theme-aware dark/light chart typography (`<c:txPr>`), plot-locked `<c:manualLayout>` + native editable DrawingML vertical forecast bands and horizontal threshold rules, editorial first-bar highlight on `HorizontalBar`, direct end-of-line series labels, and embedded `.xlsx` workbooks in `.pptx`.
 - **Real-World OOXML Hardening**:
   - Exact `<a:spcPts>` line spacing to eliminate cross-viewer vertical bloat.
   - Dedicated `theme2.xml` for `notesMaster` (prevents PowerPoint's notorious `0x80070570` shared-theme corruption).
@@ -199,10 +214,10 @@ All 5 source JSONs live in `examples/` and pass `--strict --fail-on-critique` wi
 ## Engineering Verification
 
 - **Memory safety & panic discipline**: `#![forbid(unsafe_code)]` crate-wide; **0** `.unwrap()`, `.expect()`, or `unsafe` blocks across `src/*.rs`.
-- **Test & coverage**: 35/35 integration & unit tests passing; **93.05% line coverage / 90.57% region coverage** via `llvm-cov` across all 20 executable `src/*.rs` modules (every module ≥ 85.99% lines).
+- **Cross-OS CI & test suite**: **39/39** integration & unit tests passing with `RUST_PPTX_REQUIRE_FONTS=1` enforced on Ubuntu (Liberation/DejaVu/Noto/Noto-CJK installed), macOS, and Windows — zero silently skipped font tests, plus an automated byte-for-byte JSON Schema drift check against `schemas/*.json`.
 - **Fuzzing**: 10,000-iteration 16-thread fuzz harness (`examples/fuzz_runner.rs`) across 36 real-world + mutated PPTX seeds (`2,718 exec/s`, 0 crashes).
-- **Cross-viewer verification**: PowerPoint 16.0 COM open checks with 0 repair prompts; pure-Rust PDFs verified for Type0/CIDFontType2 + ToUnicode CMap Ctrl+F text extraction across Latin + CJK.
-- **Minimal feature build**: `cargo check --no-default-features` compiles cleanly with 0 warnings (disabling optional `svg`/`pdf` crates when only PPTX + PNG are needed).
+- **Real PowerPoint 16.0 COM visual parity**: All 5 built-in Studio Template `.pptx` exports opened and PNG-exported via PowerPoint 16.0 COM with 0 repair prompts and verified visually for `<a:pattFill>`, `<c:smooth>`, `<c:errBars>`, dark-mode chart contrast, left-to-right `HorizontalBar` emphasis, and `<c:manualLayout>` annotation alignment; pure-Rust PDFs verified for Type0/CIDFontType2 + ToUnicode CMap Ctrl+F text extraction across Latin + CJK.
+- **Minimal feature & clean crate packaging**: `cargo check --no-default-features` compiles cleanly with 0 warnings, and `Cargo.toml` excludes docs/scripts/fixtures (`cargo package --list` ships 62 core files).
 
 ---
 

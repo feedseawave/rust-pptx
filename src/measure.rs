@@ -59,6 +59,73 @@ const STATIC_COMMON_FALLBACKS: &[&str] = &[
     "Segoe UI Emoji",
 ];
 
+/// Metric-compatible cross-platform typeface aliases used only when an exact
+/// requested font family is not installed (e.g. running Windows-authored JSONs
+/// on Linux/Docker or macOS while preserving sans/serif/mono/CJK-serif classes).
+fn cross_platform_font_aliases(lower_name: &str) -> &'static [&'static str] {
+    match lower_name {
+        "segoe ui" | "arial" | "calibri" | "aptos" | "helvetica" | "helvetica neue" | "inter"
+        | "ibm plex sans" => &[
+            "Liberation Sans",
+            "Noto Sans",
+            "Helvetica Neue",
+            "Helvetica",
+            "DejaVu Sans",
+            "Arial",
+            "Segoe UI",
+        ],
+        "arial black" | "segoe ui black" | "impact" => &[
+            "Liberation Sans",
+            "Noto Sans",
+            "Helvetica Neue",
+            "DejaVu Sans",
+            "Arial",
+        ],
+        "georgia" | "times new roman" | "cambria" | "times" | "noto serif" => &[
+            "Liberation Serif",
+            "Noto Serif",
+            "Georgia",
+            "DejaVu Serif",
+            "Times",
+            "Times New Roman",
+        ],
+        "consolas" | "cascadia code" | "cascadia mono" | "menlo" | "sf mono" | "courier new"
+        | "monaco" => &[
+            "Liberation Mono",
+            "DejaVu Sans Mono",
+            "Noto Sans Mono",
+            "Menlo",
+            "Monaco",
+            "Courier New",
+            "Consolas",
+        ],
+        "dengxian" | "microsoft yahei" | "simhei" | "pingfang sc" | "hiragino sans gb" => &[
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "Source Han Sans SC",
+            "PingFang SC",
+            "Hiragino Sans GB",
+            "Heiti SC",
+            "WenQuanYi Micro Hei",
+            "Microsoft YaHei",
+            "DengXian",
+        ],
+        "stzhongsong" | "stsong" | "simsun" | "songti sc" | "noto serif sc" => &[
+            "Noto Serif CJK SC",
+            "Noto Serif SC",
+            "Source Han Serif SC",
+            "Songti SC",
+            "STSong",
+            "STZhongsong",
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "PingFang SC",
+            "Hiragino Sans GB",
+        ],
+        _ => &[],
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum MeasureError {
     #[error("font directory or file does not exist: {0}")]
@@ -302,7 +369,16 @@ impl CosmicMeasurer {
     }
 
     fn lookup_family(&self, name: &str) -> Option<String> {
-        self.family_index.get(&name.trim().to_lowercase()).cloned()
+        let key = name.trim().to_lowercase();
+        if let Some(exact) = self.family_index.get(&key) {
+            return Some(exact.clone());
+        }
+        for &alias in cross_platform_font_aliases(&key) {
+            if let Some(hit) = self.family_index.get(&alias.to_lowercase()) {
+                return Some(hit.clone());
+            }
+        }
+        None
     }
 
     fn resolve_pair(
