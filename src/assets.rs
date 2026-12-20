@@ -230,17 +230,17 @@ fn decode_png(bytes: &[u8]) -> Result<Pixmap, AssetError> {
     let dst = pixmap.pixels_mut();
     match color {
         ColorType::Rgba => {
-            for (px, chunk) in dst.iter_mut().zip(data.chunks_exact(4)) {
+            for (px, chunk) in dst.iter_mut().zip(data.as_chunks::<4>().0) {
                 *px = premul(chunk[0], chunk[1], chunk[2], chunk[3]);
             }
         }
         ColorType::Rgb => {
-            for (px, chunk) in dst.iter_mut().zip(data.chunks_exact(3)) {
+            for (px, chunk) in dst.iter_mut().zip(data.as_chunks::<3>().0) {
                 *px = premul(chunk[0], chunk[1], chunk[2], 255);
             }
         }
         ColorType::GrayscaleAlpha => {
-            for (px, chunk) in dst.iter_mut().zip(data.chunks_exact(2)) {
+            for (px, chunk) in dst.iter_mut().zip(data.as_chunks::<2>().0) {
                 *px = premul(chunk[0], chunk[0], chunk[0], chunk[1]);
             }
         }
@@ -277,7 +277,7 @@ fn decode_jpeg(bytes: &[u8]) -> Result<Pixmap, AssetError> {
         width: w,
         height: h,
     })?;
-    for (px, chunk) in pixmap.pixels_mut().iter_mut().zip(pixels.chunks_exact(4)) {
+    for (px, chunk) in pixmap.pixels_mut().iter_mut().zip(pixels.as_chunks::<4>().0) {
         *px = premul(chunk[0], chunk[1], chunk[2], chunk[3]);
     }
     Ok(pixmap)
