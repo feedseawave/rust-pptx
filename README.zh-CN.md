@@ -32,10 +32,10 @@
 `rust-pptx` 用 **「一核四出 + `--critique` / `--auto-patch` 自审自愈闭环」** 彻底替代整条链路：
 
 <p align="center">
-  <img src="docs/assets/critique-before-after.png" alt="--critique 与 --auto-patch 在 19.2ms 内将 7 个排版错误自动修复为 0" width="100%"/>
+  <img src="docs/assets/critique-before-after.png" alt="--critique 与 --auto-patch 在 16.8ms 内将 7 个排版错误自动修复为 0" width="100%"/>
 </p>
 
-上面是真实运行截图：`rust-pptx` 自动检出 **7 个错误**（`TEXT_OVERFLOW`、`ELEMENT_OVERLAP`、`ARROW_CROSSING`、`LABEL_OVERLAP` ×2、`CLIPPED_SLIDE`、`VIEWBOX_CROP`），经 `--auto-patch` 3 轮确定性求解，**19.2 ms** 内全部修复为 **0 错误 / 0 警告**——连线自动绕过障碍节点、中英混排自动缩放贴合边框、画布 `viewBox` 自动扩展消除裁切。
+上面是真实运行截图：`rust-pptx` 自动检出 **7 个错误**（`TEXT_OVERFLOW`、`ELEMENT_OVERLAP`、`ARROW_CROSSING`、`LABEL_OVERLAP` ×2、`CLIPPED_SLIDE`、`VIEWBOX_CROP`），经 `--auto-patch` 4 轮确定性求解，**16.8 ms** 内全部修复为 **0 错误 / 0 警告**——连线自动绕过障碍节点、溢出段落自动缩放贴合边框、画布 `viewBox` 自动扩展消除裁切。
 
 ---
 

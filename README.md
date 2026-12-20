@@ -32,10 +32,10 @@ When LLMs generate slides with `python-pptx` or blind-write raw SVG, the same fa
 `rust-pptx` replaces that pipeline with **one deterministic core, four outputs, and a `--critique` / `--auto-patch` self-healing loop**:
 
 <p align="center">
-  <img src="docs/assets/critique-before-after.png" alt="Deterministic critique and auto-patch healing 7 layout errors in 19.2ms" width="100%"/>
+  <img src="docs/assets/critique-before-after.png" alt="Deterministic critique and auto-patch healing 7 layout errors in 16.8ms" width="100%"/>
 </p>
 
-In the real run above, `rust-pptx` detected **7 errors** (`TEXT_OVERFLOW`, `ELEMENT_OVERLAP`, `ARROW_CROSSING`, `LABEL_OVERLAP` ×2, `CLIPPED_SLIDE`, `VIEWBOX_CROP`) and repaired all 7 to **0 errors, 0 warnings** in **19.2 ms** across 3 deterministic passes — rerouting the connector cleanly over the obstacle, scaling the overflowing bilingual paragraph, and expanding the canvas `viewBox`.
+In the real run above, `rust-pptx` detected **7 errors** (`TEXT_OVERFLOW`, `ELEMENT_OVERLAP`, `ARROW_CROSSING`, `LABEL_OVERLAP` ×2, `CLIPPED_SLIDE`, `VIEWBOX_CROP`) and repaired all 7 to **0 errors, 0 warnings** in **16.8 ms** across 4 deterministic passes — rerouting the connector cleanly over the obstacle, scaling the overflowing paragraph, and expanding the canvas `viewBox`.
 
 ---
 
