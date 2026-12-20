@@ -4,7 +4,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#从源码构建)
+[![npm](https://img.shields.io/npm/v/rust-pptx.svg)](https://www.npmjs.com/package/rust-pptx)
+[![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#1-安装或一键运行)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbid-brightgreen.svg)](Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![MCP Ready](https://img.shields.io/badge/MCP-内置%2010%20个工具-6366f1.svg)](#mcp-服务接入claude-desktop--cursor)
@@ -53,9 +54,19 @@
 
 ## 快速上手
 
-### 1. 下载或从源码构建
+### 1. 安装或一键运行
 
-直接从 [GitHub Releases](../../releases) 下载对应平台单二进制，或使用 Rust 1.89+ 本地编译：
+直接通过 **npm / `npx`** 运行（按平台 `optionalDependencies` 分发预编译二进制，零 `postinstall` 脚本、带 Sigstore 溯源认证）：
+
+```bash
+# 无需安装，直接运行
+npx -y rust-pptx --help
+
+# 或全局安装
+npm install -g rust-pptx
+```
+
+也可以直接从 [GitHub Releases](../../releases) 下载四平台独立单二进制，或使用 Rust 1.89+ 本地编译：
 
 ```bash
 cargo build --release --bin rust-pptx
@@ -117,12 +128,14 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 {
   "mcpServers": {
     "rust-pptx": {
-      "command": "rust-pptx",
-      "args": ["mcp", "--root", "./workspace", "--system-fonts"]
+      "command": "npx",
+      "args": ["-y", "rust-pptx", "mcp", "--root", "./workspace", "--system-fonts"]
     }
   }
 }
 ```
+
+*（如已将独立 Rust 二进制加入 `PATH`，可直接写 `"command": "rust-pptx"` 并去掉 `"-y", "rust-pptx"`。）*
 
 - `--root <dir>` 将所有请求路径与资源引用严格限制在沙箱目录内，防止目录穿越与超大载荷攻击。
 - 可通过 `rust-pptx schema --out-dir schemas` 导出 Draft 2020-12 JSON Schema 供 Agent 约束输出；配套 Skill 定义见 [skills/rust-pptx/SKILL.md](skills/rust-pptx/SKILL.md)。

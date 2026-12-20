@@ -114,12 +114,14 @@ rust-pptx validate cleaned.pptx --critique --strict --font-dir ./fonts
 {
   "mcpServers": {
     "rust-pptx": {
-      "command": "rust-pptx",
-      "args": ["mcp", "--root", "./workspace", "--system-fonts"]
+      "command": "npx",
+      "args": ["-y", "rust-pptx", "mcp", "--root", "./workspace", "--system-fonts"]
     }
   }
 }
 ```
+
+Or invoke the standalone binary directly (`"command": "rust-pptx"`, `"args": ["mcp", "--root", "./workspace", "--system-fonts"]`).
 
 Pass `--root <dir>` when serving untrusted prompts so every per-request file/directory path (and inline asset reference) is strictly confined to `<dir>` (server-startup `--font-dir` flags remain trusted; JSON-RPC lines are capped at 16 MiB). Pass `--font-dir <path>` instead of `--system-fonts` for deterministic containerized setups. Exposed tools:
 - `get_schemas` — return `layout-ir`, `figure`, and/or `critique-report` JSON Schemas.

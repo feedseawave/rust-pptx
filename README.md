@@ -4,7 +4,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-[![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#build-from-source)
+[![npm](https://img.shields.io/npm/v/rust-pptx.svg)](https://www.npmjs.com/package/rust-pptx)
+[![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#1-install-or-run)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbid-brightgreen.svg)](Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![MCP Ready](https://img.shields.io/badge/MCP-10%20tools%20built--in-6366f1.svg)](#mcp-server-claude-desktop--cursor)
@@ -53,9 +54,19 @@ In the real run above, `rust-pptx` detected **7 errors** (`TEXT_OVERFLOW`, `ELEM
 
 ## Quick Start
 
-### 1. Install or Build
+### 1. Install or Run
 
-Download a prebuilt binary from [GitHub Releases](../../releases), or build from source (Rust 1.89+):
+Run directly via **npm / `npx`** (ships prebuilt binaries via platform `optionalDependencies` — zero `postinstall` scripts, Sigstore provenance):
+
+```bash
+# Run directly without installing
+npx -y rust-pptx --help
+
+# Or install globally
+npm install -g rust-pptx
+```
+
+Or download a standalone binary from [GitHub Releases](../../releases) (Linux x64, macOS arm64/x64, Windows x64), or build from source (Rust 1.89+):
 
 ```bash
 cargo build --release --bin rust-pptx
@@ -118,12 +129,14 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 {
   "mcpServers": {
     "rust-pptx": {
-      "command": "rust-pptx",
-      "args": ["mcp", "--root", "./workspace", "--system-fonts"]
+      "command": "npx",
+      "args": ["-y", "rust-pptx", "mcp", "--root", "./workspace", "--system-fonts"]
     }
   }
 }
 ```
+
+*(If you installed the standalone Rust binary on `PATH`, set `"command": "rust-pptx"` and omit `"-y", "rust-pptx"`.)*
 
 - `--root <dir>` strictly jails every per-request file path and asset reference inside `<dir>` (traversal, symlink escapes, and oversized JSON-RPC frames > 16 MiB are rejected).
 - Export Draft 2020-12 JSON Schemas for prompt grounding via `rust-pptx schema --out-dir schemas`.
