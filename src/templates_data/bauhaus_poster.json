@@ -328,19 +328,19 @@
     {
       "id": "footer-left",
       "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 34, "y_pt": 808 },
-      "width": { "pt": 370 },
+      "width": { "pt": 400 },
       "height": { "pt": 14 },
       "kind": {
         "type": "body",
         "role": "footnote",
-        "text": "OPEN TUE–SUN 10:00–19:00   ·   ADMISSION FREE   ·   MONOGRAPH AVAILABLE",
-        "text_style": { "font_family": "Consolas", "size_pt": 7.6, "letter_spacing_pt": 0.6, "color": "#44403A" }
+        "text": "OPEN TUE–SUN 10:00–19:00  ·  ADMISSION FREE  ·  MONOGRAPH AVAILABLE",
+        "text_style": { "font_family": "Consolas", "size_pt": 7.6, "letter_spacing_pt": 0.35, "color": "#44403A" }
       }
     },
     {
       "id": "footer-right",
-      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 416, "y_pt": 808 },
-      "width": { "pt": 145 },
+      "placement": { "mode": "absolute", "anchor": "slide", "x_pt": 440, "y_pt": 808 },
+      "width": { "pt": 121 },
       "height": { "pt": 14 },
       "kind": {
         "type": "body",

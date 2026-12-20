@@ -577,7 +577,7 @@ fn security_ir_and_measure_edge_branches() {
     assert!(CosmicMeasurer::new(FontConfig { font_dirs: vec![td.join("no-such-dir")], allow_system_fonts: false, ..Default::default() }).is_err());
     assert!(CosmicMeasurer::new(FontConfig { font_dirs: vec![], allow_system_fonts: false, ..Default::default() }).is_err());
     if let Some(mut cm) = mounted_measurer() {
-        let _ = cm.measure_text("Hello \u{E000}", &TextStyle::default(), &Theme::default(), Some(200.0), true, Some(("s", "n")));
+        let _ = cm.measure_text("Hello \u{0378}", &TextStyle::default(), &Theme::default(), Some(200.0), true, Some(("s", "n")));
         assert!(!cm.missing_glyphs().is_empty());
         assert!(!cm.effective_fonts().is_empty());
         cm.reset_usage();
