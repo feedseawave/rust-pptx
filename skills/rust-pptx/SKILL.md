@@ -6,7 +6,8 @@ description: Generate, audit, auto-fix, preview, and edit native editable `.pptx
 # rust-pptx Workflow
 
 `rust-pptx` is a pure-Rust, single-binary presentation & 2D vector figure engine ("one core, four outputs + `--critique` audit loop"):
-- **Layout & measure**: `taffy` (Flex/Grid, 12 publication/poster/wireframe canvas presets, `auto_height`, anchor-to-anchor Bezier/elbow/bracket connectors) + `cosmic-text` (deterministic explicit font mounting, CJK/Latin fallback, effective-font report).
+- **Layout & measure**: `taffy` (Flex/Grid, 12 publication/poster/wireframe canvas presets, `auto_height`, anchor-to-anchor Bezier/elbow/bracket connectors, declarative `DensityPreset`: `presentation` / `executive_dense` / `academic_figure`) + `cosmic-text` (deterministic explicit font mounting, CJK/Latin fallback, effective-font report).
+- **Media pipeline**: PNG, JPEG, SVG, pure-Rust **WebP** (lossy, lossless, RGBA alpha), and **GIF** inputs auto-transcoded to universal OOXML/PDF/SVG formats; optional anti-aliased downsampling via `--max-image-dpi <dpi>` and `--image-quality <1..=100>` across `build`, `figure`, `template build`, `render`, `clean`, and MCP tools (preserves original lossless bytes when omitted).
 - **Preview & Vector Export**:
   - **SVG** (`--svg` / `--svg-dir`): native vector SVG 1.1 with semantic layer IDs, pre-wrapped editable `<text><tspan>` or `--svg-text-to-path` exact glyph outlines via `ttf-parser`.
   - **PDF** (`--pdf`): pure-Rust font-subsetted vector PDF (`krilla` — Type0/CIDFontType2 + ToUnicode CMap, 100% Ctrl+F searchable & copyable CJK+Latin, IEEE/arXiv ready; `--pdf-outlined` optional).
@@ -37,12 +38,15 @@ By default, `rust-pptx` does **not** scan OS fonts. Pass `--font-dir <file-or-di
    ```bash
    rust-pptx build deck.json \
      --font-dir ./fonts \
+     --density-preset presentation \
+     --max-image-dpi 220 \
      --auto-patch --emit-patched deck.patched.json \
      --critique critique.json --fail-on-critique \
      --png-dir ./previews --quantize-png \
      --thumbnail ./previews/grid.png \
      --pptx deck.pptx --validate-pptx
    ```
+   - Use `--density-preset executive-dense` (or `"constraints": { "preset": "executive_dense" }` in IR JSON) for information-dense executive one-pagers (`8.5pt` body / `7.5pt` caption / `16pt` title / `25-90%` density), or `academic-figure` for compact scientific layouts. Per-field overrides in `constraints` take precedence over preset defaults.
    - Exit code `0`: passed (`error_count == 0`, or also `warning_count == 0` with `--strict`).
    - Exit code `2`: remaining critique errors (or warnings under `--strict`). Read `critique.json` (`TEXT_OVERFLOW`, `ELEMENT_OVERLAP`, `CLIPPED_SLIDE`, `FONT_TOO_SMALL`, `LOW_CONTRAST`, `DENSITY_TOO_HIGH`), shorten copy or adjust layout in `deck.patched.json`, and rebuild.
    - Visually inspect `./previews/grid.png` and individual slides whenever checking aesthetics, chart labels, or crops.
@@ -114,10 +118,10 @@ rust-pptx rearrange deck.pptx --slides 0,2,2,1 -o reordered.pptx
 rust-pptx add-slide deck.pptx --layout Blank --at 1 -o added.pptx
 rust-pptx add-slide deck.pptx --duplicate 0 --at 2 -o dup.pptx
 
-# Unpack, edit raw XML, repack, clean orphans/duplicate media, and validate
+# Unpack, edit raw XML, repack, clean orphans/duplicate media (and optionally downsample oversized photos), and validate
 rust-pptx unpack deck.pptx ./unpacked
 rust-pptx pack ./unpacked repacked.pptx
-rust-pptx clean repacked.pptx -o cleaned.pptx
+rust-pptx clean repacked.pptx -o cleaned.pptx --max-image-dpi 220
 rust-pptx validate cleaned.pptx --critique --strict --font-dir ./fonts
 ```
 
@@ -141,13 +145,13 @@ Or invoke the standalone binary directly (`"command": "rust-pptx"`, `"args": ["m
 Pass `--root <dir>` when serving untrusted prompts so every per-request file/directory path (and inline asset reference) is strictly confined to `<dir>` (server-startup `--font-dir` flags remain trusted; JSON-RPC lines are capped at 16 MiB). Pass `--font-dir <path>` instead of `--system-fonts` for deterministic containerized setups. Exposed tools (12):
 - `get_schemas` — return `layout-ir`, `figure`, and/or `critique-report` JSON Schemas.
 - `list_templates` — list the 5 built-in parameterized Studio Templates, parameter docs, and example payloads.
-- `build_from_template` — populate a built-in Studio Template with concise JSON `params`, run `--critique` / `auto_patch`, and export `.svg`, `.png`, `.pdf`, and/or `.pptx`.
-- `build_figure` — layout a 2D vector Figure/Card/Poster/Wireframe, auto-patch `LABEL_OVERLAP`/`ARROW_CROSSING`/`VIEWBOX_CROP`, and export `.svg`, `.png`, font-subsetted `.pdf`, and/or `.pptx`.
+- `build_from_template` — populate a built-in Studio Template with concise JSON `params`, run `--critique` / `auto_patch`, optional `max_image_dpi`/`image_quality`, and export `.svg`, `.png`, `.pdf`, and/or `.pptx`.
+- `build_figure` — layout a 2D vector Figure/Card/Poster/Wireframe, auto-patch `LABEL_OVERLAP`/`ARROW_CROSSING`/`VIEWBOX_CROP`, optional `max_image_dpi`/`image_quality`, and export `.svg`, `.png`, font-subsetted `.pdf`, and/or `.pptx`.
 - `critique_figure` — audit a Figure/Card/Poster/Wireframe JSON object or file.
-- `build_deck` — layout, optional `auto_patch`, render PNGs/SVGs/PDF/thumbnail, export `.pptx`, and validate.
+- `build_deck` — layout, optional `auto_patch` and `max_image_dpi`/`image_quality`, render PNGs/SVGs/PDF/thumbnail, export `.pptx`, and validate.
 - `critique_deck` — critique a `Layout IR` JSON object or an existing `.json`/`.pptx` file.
 - `fix_pptx` — repair overlaps, overflows, clips, and `spcPct` inflation in place.
-- `render_pptx` — render `.json` or `.pptx` slides to PNGs, SVGs, vector PDF, and/or thumbnail grid.
+- `render_pptx` — render `.json` or `.pptx` slides to PNGs, SVGs, vector PDF (with optional `max_image_dpi`/`image_quality`), and/or thumbnail grid.
 - `inspect_pptx` — dump structured inventory as JSON or Markdown.
 - `replace_pptx` — substitute `{{variables}}` / shape paragraphs (with optional `auto_fix`).
 - `validate_pptx` — OPC/OOXML structural validation (with optional `critique`).

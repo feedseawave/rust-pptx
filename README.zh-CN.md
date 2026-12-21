@@ -1,6 +1,6 @@
 # rust-pptx
 
-**单个约 7.7 MiB 纯 Rust 排版、审稿与导出引擎：一核四出（原生可编辑 `.pptx` / `.svg` / `.png` / 可 Ctrl+F 检索 `.pdf`），专为 AI Agent 与确定性出版打造。**
+**单个约 8 MiB 纯 Rust 排版、审稿与导出引擎：一核四出（原生可编辑 `.pptx` / `.svg` / `.png` / 可 Ctrl+F 检索 `.pdf`），专为 AI Agent 与确定性出版打造。**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -17,7 +17,7 @@
 </p>
 
 > **无需 Figma，无需 Headless Chrome，无需 LibreOffice，无需 Python。**
-> 上面全部 5 张作品——领衔的*经济学人* 暖米白白皮书跨页与瑞士包豪斯 A4 美术馆海报，以及 *Nature* 论文多栏组图、*Linear* 暗黑工程基准卡、CAD 工程红线产品蓝图——均已作为**参数化内置模板**直接打包进二进制（`rust-pptx template build`），单个约 **6.5–8.5 MiB** 二进制（Windows x64 为 **7.74 MiB**）在 **~100–350 ms** 内直接编译为**原生可编辑 PPTX + SVG + 2× PNG + 可检索 PDF**。
+> 上面全部 5 张作品——领衔的*经济学人* 暖米白白皮书跨页与瑞士包豪斯 A4 美术馆海报，以及 *Nature* 论文多栏组图、*Linear* 暗黑工程基准卡、CAD 工程红线产品蓝图——均已作为**参数化内置模板**直接打包进二进制（`rust-pptx template build`），单个约 **6.5–8.5 MiB** 二进制（Windows x64 为 **7.97 MiB**）在 **~100–350 ms** 内直接编译为**原生可编辑 PPTX + SVG + 2× PNG + 可检索 PDF**。
 
 ---
 
@@ -43,7 +43,7 @@
 
 | 能力维度 | `rust-pptx` | `python-pptx` + LibreOffice | Figma Desktop MCP | LLM 盲写原始 SVG |
 |---|---|---|---|---|
-| **运行体积** | **~6.5–8.5 MiB 单二进制**（Win64 为 7.74 MiB） | ~1.5 GB（Python + LO + 字体栈） | 桌面重型客户端 + 授权 | 无引擎 |
+| **运行体积** | **~6.5–8.5 MiB 单二进制**（Win64 为 7.97 MiB） | ~1.5 GB（Python + LO + 字体栈） | 桌面重型客户端 + 授权 | 无引擎 |
 | **四格式全量导出耗时** | **~100–350 ms**（SVG + 2× PNG + PDF + PPTX） | 3–12 秒（冷启动 LO） | 秒级 + 网络往返 | 无法自检 |
 | **防重叠与自动自愈** | **`--critique`（9 类审计码）+ `--auto-patch`** | 无 | 人工调整 | 无 |
 | **中英混排精确排版** | `cosmic-text` 显式挂载 + 跨平台字体等价别名 + 缺字报告 | 强依赖系统字体，易漂移 | 仅限本地桌面字体 | 字符宽度全靠猜 |
@@ -109,12 +109,17 @@ rust-pptx figure examples/fig_paper_ieee.json \
 ```bash
 rust-pptx build examples/sample_deck.json \
   --system-fonts \
+  --density-preset presentation \
+  --max-image-dpi 220 \
   --auto-patch --emit-patched out/patched.json \
   --critique out/report.json --debug-overlay \
   --png-dir out/previews --quantize-png \
   --thumbnail out/grid.png \
   --pptx out/deck.pptx --validate-pptx
 ```
+
+- **高密度一页纸 / 看板预设**：传 `--density-preset executive-dense`（或在 JSON 中写 `"constraints": { "preset": "executive_dense" }`，允许 8.5pt 正文、7.5pt 注释、16pt 标题与 25–90% 密度，同时仍严控零重叠与零溢出）或 `academic-figure`，支持单字段覆写。
+- **多格式图片与按需降采样**：原生支持 PNG、JPEG、SVG、纯 Rust **WebP**（有损/无损/透明通道）与 **GIF**，自动转码为 PowerPoint/PDF/SVG 通用资产；默认保留原始无损字节，传 `--max-image-dpi 220`（配可选 `--image-quality`）按显示框抗锯齿面积平均降采样，超大 4K 配图体积可缩减 >95%。
 
 ### 5. 对现有 `.pptx` 做诊断、原地修复与增量编辑
 
@@ -128,8 +133,8 @@ rust-pptx replace template.pptx --replacements vars.json -o filled.pptx --auto-f
 # 重排 / 复制页面（安全克隆图表、嵌入 xlsx、备注、SmartArt 与批注）
 rust-pptx rearrange deck.pptx --slides 0,2,2,1 -o reordered.pptx
 
-# 清理孤立媒体与冗余部件 + OPC/OOXML 结构校验
-rust-pptx clean deck.pptx -o slim.pptx
+# 清理孤立媒体/冗余部件 + 按显示尺寸降采样超大嵌入图片 + OPC/OOXML 结构校验
+rust-pptx clean deck.pptx -o slim.pptx --max-image-dpi 220
 rust-pptx validate slim.pptx --critique --strict --system-fonts
 ```
 
@@ -172,9 +177,9 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 ## 工程质量与实测指标
 
 - **内存安全与零 Panic 纪律**：全仓 `#![forbid(unsafe_code)]`，`src/*.rs` 内 `.unwrap()` / `.expect()` / `unsafe` 均为 **0 处**。
-- **三平台真字体 CI 与零漂移 Schema 门禁**：**39/39** 测试全通过，Ubuntu CI 安装 Liberation/DejaVu/Noto/Noto-CJK 并强制 `RUST_PPTX_REQUIRE_FONTS=1`（绝不静默跳过字体测试），内置 `schemas/*.json` 逐字节防漂移单测。
+- **三平台真字体 CI 与发布硬门禁**：**42/42** 测试全通过，Ubuntu CI 安装 Liberation/DejaVu/Noto/Noto-CJK 并强制 `RUST_PPTX_REQUIRE_FONTS=1`（绝不静默跳过字体测试），内置 `schemas/*.json` 逐字节防漂移单测；`.github/workflows/release.yml` 强制三平台 `verify` 门禁全绿后才允许编译发布 GitHub Release 与 npm。
 - **安全与 Fuzz 压测**：内置 ZIP 炸弹、XXE/DTD、XML 深度、超链接协议白名单与路径穿越防护；16 线程 10,000 轮并发 Fuzz 压测（`2,718 exec/s`）**0 崩溃**。
-- **多端查看器实战加固**：修复 PowerPoint `notesMaster` 共享主题 `0x80070570` 报错、精确 `<a:spcPts>` 防行距膨胀、WPS 表格边距兼容；升级原生 PPTX 表面底纹（`<a:pattFill>`）、平滑曲线/误差棒/暗色主题图表文字/预测带与阈值线对齐叠加层以及 PDF 多层柔化矢量阴影；全部 5 套内置模板 `.pptx` 通过 PowerPoint 16.0 COM 打开并出图人工核验零修复提示，全部 `.pdf` 通过中英文 Ctrl+F 检索验证。
+- **多端查看器实战加固**：修复 PowerPoint `notesMaster` 共享主题 `0x80070570` 报错、精确 `<a:spcPts>` 防行距膨胀、WPS 表格边距兼容；升级原生 PPTX 表面底纹（`<a:pattFill>`）、平滑曲线/误差棒/暗色主题图表文字/预测带与阈值线对齐叠加层以及 PDF 多层柔化矢量阴影；全部 5 套内置模板以及 WebP（含透明通道）/ GIF / `--max-image-dpi 220` / `clean --max-image-dpi 220` 导出 `.pptx` 均通过 PowerPoint 16.0 COM 打开并出图人工核验零修复提示，全部 `.pdf` 通过中英文 Ctrl+F 检索验证。
 
 ---
 

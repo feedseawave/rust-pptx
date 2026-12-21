@@ -1,4 +1,4 @@
-use crate::assets::sha256_hex;
+use crate::assets::{optimize_raw_media_bytes, sha256_hex};
 use crate::critique::{
     CritiqueReport, IssueDetail, SlideEdge, critique_resolved, critique_score,
 };
@@ -341,10 +341,29 @@ pub struct ValidationReport {
     pub warnings: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct CleanOptions {
+    /// Optional target DPI cap (e.g. `220.0`) to downsample oversized embedded images inside `ppt/media/*`.
+    pub max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque photographic images.
+    pub image_quality: u8,
+}
+
+impl Default for CleanOptions {
+    fn default() -> Self {
+        Self {
+            max_image_dpi: None,
+            image_quality: 85,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CleanReport {
     pub removed_parts: Vec<String>,
     pub deduplicated_media: usize,
+    #[serde(default)]
+    pub images_downsampled: usize,
     pub bytes_before: u64,
     pub bytes_after: u64,
 }
@@ -827,13 +846,29 @@ fn compute_reachable_parts(
 
 /// Remove unreferenced/orphaned parts and SHA-256 deduplicate `ppt/media/*` (replaces `clean.py`).
 pub fn clean_pptx(input: &Path, output: &Path) -> Result<CleanReport, OpsError> {
+    clean_pptx_with_options(input, output, &CleanOptions::default())
+}
+
+/// Clean an existing `.pptx`, optionally downsampling oversized `ppt/media/*` images to `max_image_dpi`.
+pub fn clean_pptx_with_options(
+    input: &Path,
+    output: &Path,
+    opts: &CleanOptions,
+) -> Result<CleanReport, OpsError> {
     let bytes = read_file_bounded(input, MAX_ZIP_TOTAL_BYTES)?;
-    let (out, rep) = clean_pptx_bytes(&bytes)?;
+    let (out, rep) = clean_pptx_bytes_with_options(&bytes, opts)?;
     write_file_atomic(output, &out)?;
     Ok(rep)
 }
 
 pub fn clean_pptx_bytes(bytes: &[u8]) -> Result<(Vec<u8>, CleanReport), OpsError> {
+    clean_pptx_bytes_with_options(bytes, &CleanOptions::default())
+}
+
+pub fn clean_pptx_bytes_with_options(
+    bytes: &[u8],
+    opts: &CleanOptions,
+) -> Result<(Vec<u8>, CleanReport), OpsError> {
     let bytes_before = bytes.len() as u64;
     let mut archive = open_pptx_archive(bytes)?;
     let mut budget = ZipBudget::standard();
@@ -860,20 +895,83 @@ pub fn clean_pptx_bytes(bytes: &[u8]) -> Result<(Vec<u8>, CleanReport), OpsError
         .filter(|n| n.starts_with("ppt/media/") && reachable.contains(*n))
         .collect();
     sorted_media.sort();
-    for m in sorted_media {
+    for m in &sorted_media {
         if let Ok(data) = read_zip_entry_bounded(&mut archive, m, MAX_ZIP_ENTRY_BYTES, &mut budget) {
             let hash = sha256_hex(&data);
             if let Some(canon) = canonical_by_hash.get(&hash) {
-                media_remap.insert(m.clone(), canon.clone());
+                media_remap.insert((*m).clone(), canon.clone());
             } else {
-                canonical_by_hash.insert(hash, m.clone());
+                canonical_by_hash.insert(hash, (*m).clone());
+            }
+        }
+    }
+    let deduplicated_media = media_remap.len();
+
+    // Optional on-demand image downsampling for surviving canonical `ppt/media/*`.
+    let mut rewritten_media: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut new_media_parts: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let mut add_defaults: BTreeMap<String, String> = BTreeMap::new();
+    let mut images_downsampled = 0usize;
+    let mut extra_dropped: BTreeSet<String> = BTreeSet::new();
+
+    if let Some(max_dpi) = opts.max_image_dpi.filter(|d| d.is_finite() && *d >= 36.0) {
+        let (canvas_w, canvas_h) = read_presentation_canvas_pt(&mut archive);
+        let max_display =
+            collect_media_max_display_pt(&mut archive, &rels_map, &media_remap, canvas_w, canvas_h);
+        let mut used_names: HashSet<String> = names.iter().cloned().collect();
+
+        for m in &sorted_media {
+            if media_remap.contains_key(*m) {
+                continue;
+            }
+            let Ok(data) =
+                read_zip_entry_bounded(&mut archive, m, MAX_ZIP_ENTRY_BYTES, &mut ZipBudget::standard())
+            else {
+                continue;
+            };
+            let (mw, mh) = max_display
+                .get(*m)
+                .copied()
+                .unwrap_or((canvas_w, canvas_h));
+            if let Ok(Some(prep)) =
+                optimize_raw_media_bytes(&data, mw, mh, max_dpi, opts.image_quality)
+            {
+                images_downsampled += 1;
+                let cur_ext = Path::new(m.as_str())
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| e.to_ascii_lowercase())
+                    .unwrap_or_default();
+                let same_ext = cur_ext == prep.ext
+                    || (cur_ext == "jpeg" && prep.ext == "jpg");
+                if same_ext {
+                    rewritten_media.insert((*m).clone(), prep.bytes);
+                } else {
+                    let stem = match m.rsplit_once('.') {
+                        Some((s, _)) => s,
+                        None => m.as_str(),
+                    };
+                    let mut cand = format!("{stem}.{}", prep.ext);
+                    if !used_names.insert(cand.clone()) {
+                        cand = allocate_cloned_part_name(&cand, &mut used_names);
+                    }
+                    for target in media_remap.values_mut() {
+                        if target == *m {
+                            *target = cand.clone();
+                        }
+                    }
+                    media_remap.insert((*m).clone(), cand.clone());
+                    extra_dropped.insert((*m).clone());
+                    new_media_parts.insert(cand, prep.bytes);
+                    add_defaults.insert(prep.ext.to_string(), prep.content_type.to_string());
+                }
             }
         }
     }
 
     let mut dropped = BTreeSet::new();
     for name in &names {
-        if !reachable.contains(name) || media_remap.contains_key(name) {
+        if !reachable.contains(name) || media_remap.contains_key(name) || extra_dropped.contains(name) {
             dropped.insert(name.clone());
         }
     }
@@ -881,6 +979,7 @@ pub fn clean_pptx_bytes(bytes: &[u8]) -> Result<(Vec<u8>, CleanReport), OpsError
     let mut cur = Cursor::new(Vec::new());
     let mut zw = ZipWriter::new(&mut cur);
     let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
 
     for i in 0..archive.len() {
         let entry = archive.by_index_raw(i)?;
@@ -892,7 +991,10 @@ pub fn clean_pptx_bytes(bytes: &[u8]) -> Result<(Vec<u8>, CleanReport), OpsError
         if name == "[Content_Types].xml" {
             let xml = read_zip_xml(&mut archive, &name, &mut ZipBudget::standard())?;
             let drop_prefixed: HashSet<String> = dropped.iter().map(|d| format!("/{d}")).collect();
-            let patched = strip_content_type_overrides(&xml, &drop_prefixed)?;
+            let mut patched = strip_content_type_overrides(&xml, &drop_prefixed)?;
+            if !add_defaults.is_empty() {
+                patched = add_content_type_defaults(&patched, &add_defaults)?;
+            }
             zw.start_file(&name, deflated)?;
             zw.write_all(patched.as_bytes())?;
         } else if name.ends_with(".rels") && !media_remap.is_empty() {
@@ -901,21 +1003,154 @@ pub fn clean_pptx_bytes(bytes: &[u8]) -> Result<(Vec<u8>, CleanReport), OpsError
             let patched = rewrite_rels_targets(&xml, &owner, &media_remap)?;
             zw.start_file(&name, deflated)?;
             zw.write_all(patched.as_bytes())?;
+        } else if let Some(new_bytes) = rewritten_media.get(&name) {
+            zw.start_file(&name, stored)?;
+            zw.write_all(new_bytes)?;
         } else {
             let file = archive.by_index(i)?;
             zw.raw_copy_file(file)?;
         }
     }
 
+    for (part, data) in new_media_parts {
+        zw.start_file(&part, stored)?;
+        zw.write_all(&data)?;
+    }
+
     zw.finish()?;
     let out = cur.into_inner();
     let report = CleanReport {
         removed_parts: dropped.into_iter().collect(),
-        deduplicated_media: media_remap.len(),
+        deduplicated_media,
+        images_downsampled,
         bytes_before,
         bytes_after: out.len() as u64,
     };
     Ok((out, report))
+}
+
+fn read_presentation_canvas_pt(archive: &mut ZipArchive<Cursor<&[u8]>>) -> (f32, f32) {
+    let Ok(xml) = read_zip_xml(archive, "ppt/presentation.xml", &mut ZipBudget::standard()) else {
+        return (960.0, 540.0);
+    };
+    let Ok(doc) = parse_doc(&xml, "ppt/presentation.xml") else {
+        return (960.0, 540.0);
+    };
+    for node in doc.descendants() {
+        if node.tag_name().name() == "sldSz" {
+            let w = node
+                .attribute("cx")
+                .and_then(|v| v.parse::<f64>().ok())
+                .map(|emu| (emu / 12_700.0) as f32)
+                .unwrap_or(960.0);
+            let h = node
+                .attribute("cy")
+                .and_then(|v| v.parse::<f64>().ok())
+                .map(|emu| (emu / 12_700.0) as f32)
+                .unwrap_or(540.0);
+            return (w.max(64.0), h.max(64.0));
+        }
+    }
+    (960.0, 540.0)
+}
+
+fn collect_media_max_display_pt(
+    archive: &mut ZipArchive<Cursor<&[u8]>>,
+    rels_map: &HashMap<String, Vec<ParsedRel>>,
+    media_remap: &HashMap<String, String>,
+    canvas_w: f32,
+    canvas_h: f32,
+) -> HashMap<String, (f32, f32)> {
+    let mut max_dims: HashMap<String, (f32, f32)> = HashMap::new();
+    let record = |map: &mut HashMap<String, (f32, f32)>, part: &str, w: f32, h: f32| {
+        let canon = media_remap.get(part).map(String::as_str).unwrap_or(part);
+        let entry = map.entry(canon.to_string()).or_insert((0.0, 0.0));
+        entry.0 = entry.0.max(w);
+        entry.1 = entry.1.max(h);
+    };
+
+    for (rels_part, rels) in rels_map {
+        let Some(owner) = owner_part_for_rels(rels_part) else {
+            continue;
+        };
+        let is_slide = owner.starts_with("ppt/slides/slide") && owner.ends_with(".xml");
+        if !is_slide {
+            for r in rels {
+                if !r.external
+                    && let Ok(target) = resolve_opc_target(&owner, &r.target)
+                    && target.starts_with("ppt/media/")
+                {
+                    record(&mut max_dims, &target, canvas_w, canvas_h);
+                }
+            }
+            continue;
+        }
+        let Ok(xml) = read_zip_xml(archive, &owner, &mut ZipBudget::standard()) else {
+            continue;
+        };
+        let Ok(doc) = parse_doc(&xml, &owner) else {
+            continue;
+        };
+        let rid_to_media: HashMap<&str, String> = rels
+            .iter()
+            .filter(|r| !r.external)
+            .filter_map(|r| {
+                let t = resolve_opc_target(&owner, &r.target).ok()?;
+                t.starts_with("ppt/media/").then_some((r.id.as_str(), t))
+            })
+            .collect();
+        let mut seen_rids: HashSet<&str> = HashSet::new();
+        for node in doc.descendants() {
+            if node.tag_name().name() != "pic" {
+                continue;
+            }
+            let rid = node
+                .descendants()
+                .find(|d| d.tag_name().name() == "blip")
+                .and_then(|b| {
+                    b.attributes()
+                        .find(|a| a.name() == "embed" || a.name() == "r:embed")
+                        .map(|a| a.value())
+                });
+            let Some(rid) = rid else { continue };
+            let Some(media_part) = rid_to_media.get(rid) else {
+                continue;
+            };
+            seen_rids.insert(rid);
+            let ext = node
+                .descendants()
+                .find(|d| d.tag_name().name() == "ext");
+            let mut w_pt = ext
+                .and_then(|e| e.attribute("cx"))
+                .and_then(|v| v.parse::<f64>().ok())
+                .map(|emu| (emu / 12_700.0) as f32)
+                .unwrap_or(canvas_w);
+            let mut h_pt = ext
+                .and_then(|e| e.attribute("cy"))
+                .and_then(|v| v.parse::<f64>().ok())
+                .map(|emu| (emu / 12_700.0) as f32)
+                .unwrap_or(canvas_h);
+            if let Some(sr) = node.descendants().find(|d| d.tag_name().name() == "srcRect") {
+                let pct = |attr: &str| -> f32 {
+                    sr.attribute(attr)
+                        .and_then(|v| v.parse::<f32>().ok())
+                        .map(|n| n / 100_000.0)
+                        .unwrap_or(0.0)
+                };
+                let vis_w = (1.0 - pct("l") - pct("r")).clamp(0.05, 1.0);
+                let vis_h = (1.0 - pct("t") - pct("b")).clamp(0.05, 1.0);
+                w_pt /= vis_w;
+                h_pt /= vis_h;
+            }
+            record(&mut max_dims, media_part, w_pt, h_pt);
+        }
+        for (rid, media_part) in rid_to_media {
+            if !seen_rids.contains(rid) {
+                record(&mut max_dims, &media_part, canvas_w, canvas_h);
+            }
+        }
+    }
+    max_dims
 }
 
 /// Reorder, duplicate, or omit slides by index sequence (e.g. `0,2,2,1`, replaces `rearrange.py`).
@@ -2402,6 +2637,68 @@ fn strip_content_type_overrides(
                 if !drop_it {
                     writer.write_event(Event::Empty(e))?;
                 }
+            }
+            ev => writer.write_event(ev)?,
+        }
+    }
+    String::from_utf8(writer.into_inner().into_inner())
+        .map_err(|_| OpsError::Utf8("[Content_Types].xml".to_string()))
+}
+
+fn add_content_type_defaults(
+    xml: &str,
+    add: &BTreeMap<String, String>,
+) -> Result<String, OpsError> {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Cursor::new(Vec::new()));
+    let mut existing = BTreeSet::new();
+    let mut inserted = false;
+    let emit_missing =
+        |w: &mut Writer<Cursor<Vec<u8>>>, seen: &mut BTreeSet<String>| -> Result<(), OpsError> {
+            for (ext, ct) in add {
+                let lc = ext.to_ascii_lowercase();
+                if seen.insert(lc.clone()) {
+                    let mut el = BytesStart::new("Default");
+                    el.push_attribute(("Extension", lc.as_str()));
+                    el.push_attribute(("ContentType", ct.as_str()));
+                    w.write_event(Event::Empty(el))?;
+                }
+            }
+            Ok(())
+        };
+    loop {
+        match reader.read_event()? {
+            Event::Eof => break,
+            Event::Empty(e) if e.name().as_ref().ends_with("Default") => {
+                for a in e.attributes().flatten() {
+                    if a.key.as_ref() == "Extension"
+                        && let Ok(v) = a.normalized_value(XmlVersion::Implicit1_0)
+                    {
+                        existing.insert(v.to_ascii_lowercase());
+                    }
+                }
+                writer.write_event(Event::Empty(e))?;
+            }
+            Event::Empty(e) if e.name().as_ref().ends_with("Override") => {
+                if !inserted {
+                    emit_missing(&mut writer, &mut existing)?;
+                    inserted = true;
+                }
+                writer.write_event(Event::Empty(e))?;
+            }
+            Event::Start(e) if e.name().as_ref().ends_with("Override") => {
+                if !inserted {
+                    emit_missing(&mut writer, &mut existing)?;
+                    inserted = true;
+                }
+                writer.write_event(Event::Start(e))?;
+            }
+            Event::End(e) if e.name().as_ref().ends_with("Types") => {
+                if !inserted {
+                    emit_missing(&mut writer, &mut existing)?;
+                    inserted = true;
+                }
+                writer.write_event(Event::End(e))?;
             }
             ev => writer.write_event(ev)?,
         }

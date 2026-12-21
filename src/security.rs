@@ -20,7 +20,7 @@ pub const RATIO_CHECK_MIN_BYTES: u64 = 1024 * 1024;
 
 pub const MAX_XML_DEPTH: usize = 256;
 pub const MAX_CANVAS_PT: f32 = 10_000.0;
-pub const MAX_IMAGE_DIM: u32 = 8_192;
+pub const MAX_IMAGE_DIM: u32 = 16_384;
 pub const MAX_IMAGE_PIXELS: u64 = 64_000_000;
 pub const MAX_SLIDES: usize = 2_000;
 pub const MAX_NODE_DEPTH: usize = 64;

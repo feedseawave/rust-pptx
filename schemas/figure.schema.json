@@ -860,6 +860,17 @@
           "description": "Conservative wrap-width reduction ratio (e.g. `0.03` = 3%) used to emit a `TEXT_OVERFLOW`\nwarning on borderline lines that may wrap differently in PowerPoint/WPS/Keynote.",
           "format": "float",
           "type": "number"
+        },
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DensityPreset"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional named preset (`presentation`, `executive_dense`, `academic_figure`).\nAny numeric threshold specified alongside `preset` overrides the preset's default."
         }
       },
       "type": "object"
@@ -906,6 +917,26 @@
         "svg"
       ],
       "type": "string"
+    },
+    "DensityPreset": {
+      "description": "Named constraint presets for different slide/figure densities.",
+      "oneOf": [
+        {
+          "const": "presentation",
+          "description": "Standard projected presentation (12pt body, 10pt caption, 20pt title, <=72% foreground coverage).",
+          "type": "string"
+        },
+        {
+          "const": "executive_dense",
+          "description": "Consulting one-pager / dense executive dashboard (8.5pt body, 7.5pt caption, 16pt title, <=90% coverage).",
+          "type": "string"
+        },
+        {
+          "const": "academic_figure",
+          "description": "Multi-panel scientific paper figure (7.5pt body, 6.5pt caption, 10pt title, <=95% coverage).",
+          "type": "string"
+        }
+      ]
     },
     "Dim": {
       "oneOf": [

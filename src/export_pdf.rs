@@ -1,4 +1,7 @@
-use crate::assets::{AssetFormat, AssetStore, compute_fit_rects, decode_to_pixmap};
+use crate::assets::{
+    AssetFormat, AssetStore, ImageOptimizeOptions, compute_fit_rects, decode_to_pixmap,
+    prepare_asset_for_rect,
+};
 use crate::charts::{ChartCanvas, render_chart_with};
 use crate::connectors::{ArrowGraphic, ConnectorSegment, ResolvedConnector, build_arrow_graphic};
 use crate::ir::{
@@ -39,12 +42,26 @@ pub enum PdfError {
 }
 
 /// Options controlling native pure-Rust vector PDF generation.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PdfOptions {
     /// When `false` (default), subsets and embeds TrueType/OpenType fonts (Type0/CIDFontType2 +
     /// ToUnicode CMap) so all CJK and Latin text is Ctrl+F searchable and copyable while passing
     /// IEEE / arXiv font-embedding checks. Set `true` to outline glyphs as vector paths instead.
     pub outlined_text: bool,
+    /// Optional target DPI cap (e.g. `220.0`) for downsampling oversized raster images.
+    pub max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque photos.
+    pub image_quality: u8,
+}
+
+impl Default for PdfOptions {
+    fn default() -> Self {
+        Self {
+            outlined_text: false,
+            max_image_dpi: None,
+            image_quality: 85,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -86,6 +103,10 @@ pub fn export_deck_pdf_bytes(
                 font_cache: &mut font_cache,
                 image_cache: &mut image_cache,
                 outlined_text: opts.outlined_text,
+                image_opt: ImageOptimizeOptions {
+                    max_dpi: opts.max_image_dpi,
+                    jpeg_quality: opts.image_quality,
+                },
             };
             drawer.draw_slide(slide, &resolved.canvas, &resolved.theme, measurer, assets);
             surface.finish();
@@ -152,6 +173,10 @@ pub fn export_slide_pdf_bytes(
             font_cache: &mut font_cache,
             image_cache: &mut image_cache,
             outlined_text: opts.outlined_text,
+            image_opt: ImageOptimizeOptions {
+                max_dpi: opts.max_image_dpi,
+                jpeg_quality: opts.image_quality,
+            },
         };
         drawer.draw_slide(slide, canvas, theme, measurer, assets);
         surface.finish();
@@ -193,6 +218,7 @@ struct PdfPageDrawer<'s, 'a> {
     font_cache: &'s mut HashMap<fontdb::ID, Option<KFont>>,
     image_cache: &'s mut HashMap<(String, u32, u32), Option<KImage>>,
     outlined_text: bool,
+    image_opt: ImageOptimizeOptions,
 }
 
 impl PdfPageDrawer<'_, '_> {
@@ -1082,18 +1108,31 @@ impl PdfPageDrawer<'_, '_> {
                 (img_w * 3.0).round().clamp(16.0, 2048.0) as u32,
                 (img_h * 3.0).round().clamp(16.0, 2048.0) as u32,
             ),
+            _ if self.image_opt.max_dpi.is_some() => {
+                let dpi = self.image_opt.max_dpi.unwrap_or(220.0).max(36.0);
+                (
+                    ((img_w / 72.0) * dpi).ceil().clamp(16.0, 16384.0) as u32,
+                    ((img_h / 72.0) * dpi).ceil().clamp(16.0, 16384.0) as u32,
+                )
+            }
             _ => (0, 0),
         };
         let cache_key = (asset.sha256_hex.clone(), cache_w, cache_h);
         if !self.image_cache.contains_key(&cache_key) {
             let loaded = match asset.format {
-                AssetFormat::Png => KImage::from_png(asset.raw_bytes.clone().into(), true)
-                    .ok()
-                    .or_else(|| pixmap_to_kimage(asset, asset.width_px.max(1), asset.height_px.max(1))),
-                AssetFormat::Jpeg => KImage::from_jpeg(asset.raw_bytes.clone().into(), true)
-                    .ok()
-                    .or_else(|| pixmap_to_kimage(asset, asset.width_px.max(1), asset.height_px.max(1))),
                 AssetFormat::Svg => pixmap_to_kimage(asset, cache_w, cache_h),
+                _ => match prepare_asset_for_rect(asset, draw_dst, Some(uv), self.image_opt) {
+                    Ok(prep) => match prep.ext {
+                        "jpg" => KImage::from_jpeg(prep.bytes.into(), true).ok(),
+                        _ => KImage::from_png(prep.bytes.into(), true).ok(),
+                    }
+                    .or_else(|| {
+                        pixmap_to_kimage(asset, asset.width_px.max(1), asset.height_px.max(1))
+                    }),
+                    Err(_) => {
+                        pixmap_to_kimage(asset, asset.width_px.max(1), asset.height_px.max(1))
+                    }
+                },
             };
             self.image_cache.insert(cache_key.clone(), loaded);
         }

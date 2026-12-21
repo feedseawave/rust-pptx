@@ -1239,9 +1239,25 @@ impl Default for TypographyDefaults {
     }
 }
 
+/// Named constraint presets for different slide/figure densities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DensityPreset {
+    /// Standard projected presentation (12pt body, 10pt caption, 20pt title, <=72% foreground coverage).
+    Presentation,
+    /// Consulting one-pager / dense executive dashboard (8.5pt body, 7.5pt caption, 16pt title, <=90% coverage).
+    ExecutiveDense,
+    /// Multi-panel scientific paper figure (7.5pt body, 6.5pt caption, 10pt title, <=95% coverage).
+    AcademicFigure,
+}
+
 /// Global layout quality thresholds enforced by `--critique` and respected by `patch`.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct DeckConstraints {
+    /// Optional named preset (`presentation`, `executive_dense`, `academic_figure`).
+    /// Any numeric threshold specified alongside `preset` overrides the preset's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<DensityPreset>,
     #[serde(default = "default_min_font")]
     pub min_font_pt: f32,
     #[serde(default = "default_min_caption_font")]
@@ -1266,6 +1282,108 @@ pub struct DeckConstraints {
     /// warning on borderline lines that may wrap differently in PowerPoint/WPS/Keynote.
     #[serde(default = "default_parity_buffer")]
     pub parity_buffer_pct: f32,
+}
+
+impl DeckConstraints {
+    /// Construct constraint thresholds from a named `DensityPreset`.
+    pub fn from_preset(preset: DensityPreset) -> Self {
+        match preset {
+            DensityPreset::Presentation => Self {
+                preset: Some(preset),
+                ..Self::default()
+            },
+            DensityPreset::ExecutiveDense => Self {
+                preset: Some(preset),
+                min_font_pt: 8.5,
+                min_caption_font_pt: 7.5,
+                min_title_font_pt: 16.0,
+                density_target_range: [25.0, 90.0],
+                ..Self::default()
+            },
+            DensityPreset::AcademicFigure => Self {
+                preset: Some(preset),
+                min_font_pt: 7.5,
+                min_caption_font_pt: 6.5,
+                min_title_font_pt: 10.0,
+                density_target_range: [15.0, 95.0],
+                ..Self::default()
+            },
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for DeckConstraints {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct RawDeckConstraints {
+            #[serde(default)]
+            preset: Option<DensityPreset>,
+            #[serde(default)]
+            min_font_pt: Option<f32>,
+            #[serde(default)]
+            min_caption_font_pt: Option<f32>,
+            #[serde(default)]
+            min_title_font_pt: Option<f32>,
+            #[serde(default)]
+            min_contrast_normal: Option<f32>,
+            #[serde(default)]
+            min_contrast_large: Option<f32>,
+            #[serde(default)]
+            density_target_range: Option<[f32; 2]>,
+            #[serde(default)]
+            overflow_tolerance_pt: Option<f32>,
+            #[serde(default)]
+            overlap_tolerance_pt2: Option<f32>,
+            #[serde(default)]
+            clip_tolerance_pt: Option<f32>,
+            #[serde(default)]
+            check_safe_margin: Option<bool>,
+            #[serde(default)]
+            parity_buffer_pct: Option<f32>,
+        }
+        let raw = RawDeckConstraints::deserialize(deserializer)?;
+        let mut c = raw
+            .preset
+            .map(DeckConstraints::from_preset)
+            .unwrap_or_default();
+        if let Some(v) = raw.min_font_pt {
+            c.min_font_pt = v;
+        }
+        if let Some(v) = raw.min_caption_font_pt {
+            c.min_caption_font_pt = v;
+        }
+        if let Some(v) = raw.min_title_font_pt {
+            c.min_title_font_pt = v;
+        }
+        if let Some(v) = raw.min_contrast_normal {
+            c.min_contrast_normal = v;
+        }
+        if let Some(v) = raw.min_contrast_large {
+            c.min_contrast_large = v;
+        }
+        if let Some(v) = raw.density_target_range {
+            c.density_target_range = v;
+        }
+        if let Some(v) = raw.overflow_tolerance_pt {
+            c.overflow_tolerance_pt = v;
+        }
+        if let Some(v) = raw.overlap_tolerance_pt2 {
+            c.overlap_tolerance_pt2 = v;
+        }
+        if let Some(v) = raw.clip_tolerance_pt {
+            c.clip_tolerance_pt = v;
+        }
+        if let Some(v) = raw.check_safe_margin {
+            c.check_safe_margin = v;
+        }
+        if let Some(v) = raw.parity_buffer_pct {
+            c.parity_buffer_pct = v;
+        }
+        Ok(c)
+    }
 }
 
 /// Shared default minimum body/bullet font size (pt) used across `DeckConstraints`, `fix`, `critique`, and `render`.
@@ -1316,6 +1434,7 @@ fn default_span_one() -> u16 {
 impl Default for DeckConstraints {
     fn default() -> Self {
         Self {
+            preset: None,
             min_font_pt: default_min_font(),
             min_caption_font_pt: default_min_caption_font(),
             min_title_font_pt: default_min_title_font(),

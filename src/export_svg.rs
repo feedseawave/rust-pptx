@@ -1,4 +1,6 @@
-use crate::assets::{AssetFormat, AssetStore, compute_fit_rects};
+use crate::assets::{
+    AssetFormat, AssetStore, ImageOptimizeOptions, compute_fit_rects, prepare_asset_for_rect,
+};
 use crate::charts::{ChartCanvas, render_chart_with};
 use crate::connectors::{ArrowGraphic, ConnectorSegment, ResolvedConnector, build_arrow_graphic};
 use crate::ir::{
@@ -28,8 +30,12 @@ pub struct SvgOptions {
     /// Convert all text glyphs into exact vector `<path>` outlines via `ttf-parser` (zero font-dependency mode).
     /// When `false` (default), emits editable `<text><tspan>` pre-wrapped with `cosmic-text` exact line breaks.
     pub text_to_path: bool,
-    /// Embed external PNG/JPEG/SVG assets as base64 `data:` URIs for standalone portable SVGs.
+    /// Embed external PNG/JPEG/WebP/GIF/SVG assets as base64 `data:` URIs for standalone portable SVGs.
     pub embed_images: bool,
+    /// Optional target DPI cap (e.g. `220.0`) for downsampling oversized embedded raster images.
+    pub max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque photos.
+    pub image_quality: u8,
 }
 
 impl Default for SvgOptions {
@@ -37,6 +43,8 @@ impl Default for SvgOptions {
         Self {
             text_to_path: false,
             embed_images: true,
+            max_image_dpi: None,
+            image_quality: 85,
         }
     }
 }
@@ -1242,12 +1250,25 @@ impl<'a> SvgWriter<'a> {
             None
         };
 
-        let mime = match asset.format {
-            AssetFormat::Png => "image/png",
-            AssetFormat::Jpeg => "image/jpeg",
-            AssetFormat::Svg => "image/svg+xml",
+        let (mime, raw_owned);
+        let bytes_ref: &[u8] = if asset.format == AssetFormat::Svg {
+            mime = "image/svg+xml";
+            &asset.raw_bytes
+        } else {
+            let opt = ImageOptimizeOptions {
+                max_dpi: self.opts.max_image_dpi,
+                jpeg_quality: self.opts.image_quality,
+            };
+            if let Ok(prep) = prepare_asset_for_rect(asset, draw_dst, Some(uv), opt) {
+                mime = prep.content_type;
+                raw_owned = prep.bytes;
+                &raw_owned
+            } else {
+                mime = asset.format.content_type();
+                &asset.raw_bytes
+            }
         };
-        let b64 = encode_base64(&asset.raw_bytes);
+        let b64 = encode_base64(bytes_ref);
         let _ = write!(
             self.body,
             "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{mime};base64,{b64}\"",

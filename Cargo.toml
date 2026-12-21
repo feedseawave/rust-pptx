@@ -1,6 +1,6 @@
 [package]
 name = "rust-pptx"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Single-binary Rust layout, self-critique, and export engine for native PPTX, SVG, PNG, and searchable PDF."
@@ -32,6 +32,9 @@ pdf = ["dep:krilla"]
 clap = { version = "4.6", features = ["derive"] }
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
 fontdb = { version = "0.23", default-features = false, features = ["std", "memmap"] }
+gif = "0.14"
+image-webp = "0.2"
+jpeg-encoder = "0.7"
 krilla = { version = "0.7", default-features = false, features = ["raster-images"], optional = true }
 png = "0.18"
 quick-xml = "0.42"

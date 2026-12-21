@@ -1,6 +1,6 @@
 {
   "name": "rust-pptx",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Single-binary Rust layout, self-critique, and export engine for native PPTX, SVG, PNG, and searchable PDF (with built-in MCP server).",
   "license": "MIT OR Apache-2.0",
   "repository": {
@@ -37,10 +37,10 @@
     "node": ">=16.0.0"
   },
   "optionalDependencies": {
-    "@feedseawave/rust-pptx-darwin-arm64": "0.3.1",
-    "@feedseawave/rust-pptx-darwin-x64": "0.3.1",
-    "@feedseawave/rust-pptx-linux-arm64": "0.3.1",
-    "@feedseawave/rust-pptx-linux-x64": "0.3.1",
-    "@feedseawave/rust-pptx-win32-x64": "0.3.1"
+    "@feedseawave/rust-pptx-darwin-arm64": "0.4.0",
+    "@feedseawave/rust-pptx-darwin-x64": "0.4.0",
+    "@feedseawave/rust-pptx-linux-arm64": "0.4.0",
+    "@feedseawave/rust-pptx-linux-x64": "0.4.0",
+    "@feedseawave/rust-pptx-win32-x64": "0.4.0"
   }
 }

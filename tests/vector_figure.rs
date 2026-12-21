@@ -722,7 +722,7 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
         &resolved.theme,
         &mut cm,
         &assets,
-        &SvgOptions { text_to_path: false, embed_images: true },
+        &SvgOptions { text_to_path: false, embed_images: true, ..Default::default() },
     );
     assert!(svg_edit.contains("<text ") && svg_edit.contains("id=\"node-sh-0\"") && svg_edit.contains("id=\"connector-m-c1\""));
     let svg_asset_edit = load_asset_from_bytes(svg_edit.as_bytes().to_vec()).unwrap();
@@ -735,7 +735,7 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
         &resolved.theme,
         &mut cm,
         &assets,
-        &SvgOptions { text_to_path: true, embed_images: true },
+        &SvgOptions { text_to_path: true, embed_images: true, ..Default::default() },
     );
     assert!(!svg_path.contains("<tspan") && svg_path.contains("<path d=\"M"));
     let svg_asset_path = load_asset_from_bytes(svg_path.as_bytes().to_vec()).unwrap();
@@ -756,7 +756,7 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
             &resolved.title,
             &mut cm,
             &assets,
-            &PdfOptions { outlined_text: false },
+            &PdfOptions { outlined_text: false, ..Default::default() },
         )
         .unwrap();
         assert!(pdf_bytes.starts_with(b"%PDF-"));
@@ -773,7 +773,7 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
             &resolved,
             &mut cm,
             &assets,
-            &PdfOptions { outlined_text: true },
+            &PdfOptions { outlined_text: true, ..Default::default() },
         )
         .unwrap();
         assert!(pdf_out.starts_with(b"%PDF-"));
@@ -848,7 +848,7 @@ fn all_five_showcase_figures_strict_pass_and_resvg_svg_parity() {
             &res.resolved.theme,
             &mut cm,
             &assets,
-            &SvgOptions { text_to_path: true, embed_images: true },
+            &SvgOptions { text_to_path: true, embed_images: true, ..Default::default() },
         );
         let asset = load_asset_from_bytes(svg_p.into_bytes()).unwrap();
         let pm = decode_to_pixmap(&asset, 320, 200).unwrap();

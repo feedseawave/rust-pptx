@@ -1,6 +1,6 @@
 # rust-pptx
 
-**A single ~7.7 MiB pure-Rust layout, audit, and export engine for native `.pptx`, `.svg`, `.png`, and searchable `.pdf` — built for AI agents and deterministic publishing.**
+**A single ~8 MiB pure-Rust layout, audit, and export engine for native `.pptx`, `.svg`, `.png`, and searchable `.pdf` — built for AI agents and deterministic publishing.**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -17,7 +17,7 @@
 </p>
 
 > **Zero Figma. Zero headless Chrome. Zero LibreOffice. Zero Python.**
-> Every piece above — starting with an *Economist*-style editorial whitepaper spread and a Swiss Bauhaus A4 poster, alongside a *Nature*-style multi-panel figure, a *Linear*-style dark telemetry card, and a CAD redline UI spec — is also built right into the binary as a **parameterized Studio Template** (`rust-pptx template build`) and compiles to **native editable PPTX + SVG + 2× PNG + Ctrl+F searchable PDF** in **~100–350 ms** using a single ~6.5–8.5 MiB binary (7.74 MiB on Windows x64).
+> Every piece above — starting with an *Economist*-style editorial whitepaper spread and a Swiss Bauhaus A4 poster, alongside a *Nature*-style multi-panel figure, a *Linear*-style dark telemetry card, and a CAD redline UI spec — is also built right into the binary as a **parameterized Studio Template** (`rust-pptx template build`) and compiles to **native editable PPTX + SVG + 2× PNG + Ctrl+F searchable PDF** in **~100–350 ms** using a single ~6.5–8.5 MiB binary (7.97 MiB on Windows x64).
 
 ---
 
@@ -43,7 +43,7 @@ In the real run above, `rust-pptx` detected **7 errors** (`TEXT_OVERFLOW`, `ELEM
 
 | Capability | `rust-pptx` | `python-pptx` + LibreOffice | Figma Desktop MCP | Raw LLM SVG |
 |---|---|---|---|---|
-| **Runtime footprint** | **~6.5–8.5 MiB** single binary (7.74 MiB win64) | ~1.5 GB (Python + LO + JVM/fonts) | Heavy desktop app + OAuth | None, but no layout engine |
+| **Runtime footprint** | **~6.5–8.5 MiB** single binary (7.97 MiB win64) | ~1.5 GB (Python + LO + JVM/fonts) | Heavy desktop app + OAuth | None, but no layout engine |
 | **End-to-end 4-format export** | **~100–350 ms** (SVG + 2× PNG + PDF + PPTX) | 3–12 s (cold headless LO) | Seconds + network round-trips | Unmeasured |
 | **Anti-overlap & self-healing** | **`--critique` (9 issue codes) + `--auto-patch`** | None | Manual | None |
 | **CJK + Latin exact shaping** | `cosmic-text` + explicit `--font-dir` + cross-OS font aliases | OS-dependent drift | Desktop fonts only | Guessed char widths |
@@ -110,12 +110,16 @@ Pass `--svg-text-to-path` to outline every glyph via `ttf-parser` for zero-font-
 ```bash
 rust-pptx build examples/sample_deck.json \
   --system-fonts \
+  --density-preset presentation \
+  --max-image-dpi 220 \
   --auto-patch --emit-patched out/patched.json \
   --critique out/report.json --debug-overlay \
   --png-dir out/previews --quantize-png \
   --thumbnail out/grid.png \
   --pptx out/deck.pptx --validate-pptx
 ```
+
+For information-dense one-pagers or dashboards, use `--density-preset executive-dense` (or `"constraints": { "preset": "executive_dense" }` in JSON — allows `8.5pt` body, `7.5pt` caption, `16pt` title, and `25–90%` density while still rejecting overlaps/overflows) or `academic-figure`. Omit `--max-image-dpi` to preserve original lossless image bytes verbatim.
 
 ### 5. Inspect, Fix, or Edit an Existing `.pptx`
 
@@ -129,8 +133,8 @@ rust-pptx replace template.pptx --replacements vars.json -o filled.pptx --auto-f
 # Reorder/duplicate slides (clones single-owner charts, xlsx, notes, SmartArt, comments safely)
 rust-pptx rearrange deck.pptx --slides 0,2,2,1 -o reordered.pptx
 
-# Unpack, clean orphan media/parts, repack, and validate OPC + OOXML structure
-rust-pptx clean deck.pptx -o slim.pptx
+# Clean orphan media/parts, optionally downsample oversized embedded photos, and validate OPC + OOXML
+rust-pptx clean deck.pptx -o slim.pptx --max-image-dpi 220
 rust-pptx validate slim.pptx --critique --strict --system-fonts
 ```
 
@@ -189,6 +193,7 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 - **Layout & Connectors**: Flex/Grid + absolute positioning, 12 canvas presets (`16:9`, `4:3`, `ieee_single`, `ieee_double`, `neurips`, `nature_double`, `poster_a4`, `card` with `auto_height`, `wireframe_desktop`, `wireframe_mobile`), straight / elbow / cubic Bezier / bracket connectors with anchor routing and automatic obstacle avoidance.
 - **Editorial Surface & Typography**: Linear & radial gradients (`Fill::Radial`), 4 architectural surface patterns (`dot_grid`, `line_grid`, `cross_grid`, `diagonal_hatch` — exported to SVG, PNG, PDF, and native OOXML `<a:pattFill>`), soft Gaussian drop shadows in PNG/SVG/PDF/PPTX, per-side editorial borders (`BoxStyle.borders`), horizontal-only Booktabs/Tufte tables (`grid_lines: "horizontal"`), letter-spacing tracking (`letter_spacing_pt`), `FontWeight::Black`, cross-OS metric-compatible font family aliasing, and 5 curated non-slop theme presets (`nature_academic`, `swiss_editorial`, `linear_obsidian`, `blueprint_spec`, `warm_monocle`).
 - **Publication Vector Charts**: Bar, HorizontalBar, Line, Area, Pie, Doughnut, Scatter, and Combo — with Fritsch–Carlson monotone cubic splines (`<c:smooth>`), `±1σ` shaded confidence ribbons & custom OOXML `<c:errBars>`, dashed `<a:prstDash>` series, theme-aware dark/light chart typography (`<c:txPr>`), plot-locked `<c:manualLayout>` + native editable DrawingML vertical forecast bands and horizontal threshold rules, editorial first-bar highlight on `HorizontalBar`, direct end-of-line series labels, and embedded `.xlsx` workbooks in `.pptx`.
+- **Multi-Format Media, DPI Downsampling & Density Presets**: Pure-Rust **PNG, JPEG, SVG, WebP** (lossy, lossless, RGBA transparency), and **GIF** ingestion (up to 16,384 px side / 64 MP) auto-transcoded to universal PowerPoint/PDF/SVG assets; opt-in anti-aliased area-weighted downsampling (`--max-image-dpi`, `--image-quality`) across `build`, `figure`, `template build`, `render`, `clean`, and MCP tools (cuts 4K photo decks by >95% while never bloating small images); declarative `DensityPreset` (`presentation`, `executive_dense`, `academic_figure`) with per-field overrides.
 - **Real-World OOXML Hardening**:
   - Exact `<a:spcPts>` line spacing to eliminate cross-viewer vertical bloat.
   - Dedicated `theme2.xml` for `notesMaster` (prevents PowerPoint's notorious `0x80070570` shared-theme corruption).
@@ -214,10 +219,10 @@ All 5 source JSONs live in `examples/` and pass `--strict --fail-on-critique` wi
 ## Engineering Verification
 
 - **Memory safety & panic discipline**: `#![forbid(unsafe_code)]` crate-wide; **0** `.unwrap()`, `.expect()`, or `unsafe` blocks across `src/*.rs`.
-- **Cross-OS CI & test suite**: **39/39** integration & unit tests passing with `RUST_PPTX_REQUIRE_FONTS=1` enforced on Ubuntu (Liberation/DejaVu/Noto/Noto-CJK installed), macOS, and Windows — zero silently skipped font tests, plus an automated byte-for-byte JSON Schema drift check against `schemas/*.json`.
+- **Cross-OS CI & release hard gate**: **42/42** integration & unit tests passing with `RUST_PPTX_REQUIRE_FONTS=1` enforced on Ubuntu (Liberation/DejaVu/Noto/Noto-CJK installed), macOS, and Windows — zero silently skipped font tests, automated byte-for-byte JSON Schema drift checks against `schemas/*.json`, and a mandatory 3-OS `verify` gate in `.github/workflows/release.yml` that blocks any binary or npm release unless every OS passes `--locked` Clippy, tests, and npm smoke checks.
 - **Fuzzing**: 10,000-iteration 16-thread fuzz harness (`examples/fuzz_runner.rs`) across 36 real-world + mutated PPTX seeds (`2,718 exec/s`, 0 crashes).
-- **Real PowerPoint 16.0 COM visual parity**: All 5 built-in Studio Template `.pptx` exports opened and PNG-exported via PowerPoint 16.0 COM with 0 repair prompts and verified visually for `<a:pattFill>`, `<c:smooth>`, `<c:errBars>`, dark-mode chart contrast, left-to-right `HorizontalBar` emphasis, and `<c:manualLayout>` annotation alignment; pure-Rust PDFs verified for Type0/CIDFontType2 + ToUnicode CMap Ctrl+F text extraction across Latin + CJK.
-- **Minimal feature & clean crate packaging**: `cargo check --no-default-features` compiles cleanly with 0 warnings, and `Cargo.toml` excludes docs/scripts/fixtures (`cargo package --list` ships 62 core files).
+- **Real PowerPoint 16.0 COM visual parity**: All 5 built-in Studio Template `.pptx` exports plus WebP (opaque + RGBA alpha), GIF, and `--max-image-dpi 220` / `clean --max-image-dpi 220` decks opened and PNG-exported via PowerPoint 16.0 COM with 0 repair prompts and verified visually; pure-Rust PDFs verified for Type0/CIDFontType2 + ToUnicode CMap Ctrl+F text extraction across Latin + CJK.
+- **Minimal feature & clean crate packaging**: `cargo check --no-default-features` compiles cleanly with 0 warnings, and `Cargo.toml` excludes docs/scripts/fixtures (`cargo package --list` ships 63 core files).
 
 ---
 

@@ -258,6 +258,8 @@ fn tool_definitions() -> Value {
         "preserve_slides": { "type": "boolean", "description": "Keep existing template slides and append generated slides." },
         "layout_part": { "type": "string", "description": "Default layout part inside template_path." },
         "inline_chart_data": { "type": "boolean", "description": "Store chart data inline without embedded .xlsx workbooks." },
+        "max_image_dpi": { "type": "number", "description": "Optional target DPI cap (e.g. 220) to anti-aliased downsample oversized raster images in PPTX/PDF/SVG." },
+        "image_quality": { "type": "integer", "description": "JPEG quality (1..=100, default 85) used when re-encoding opaque downsampled images." },
         "auto_patch": { "type": "boolean", "description": "Iteratively apply safe heuristic patches monotonically." },
         "max_iters": { "type": "integer", "description": "Maximum auto-patch iterations (default 6)." },
         "validate_pptx": { "type": "boolean", "description": "Run OPC/OOXML structural validation after export." },
@@ -289,6 +291,8 @@ fn tool_definitions() -> Value {
         "svg_text_to_path": { "type": "boolean", "description": "Convert SVG text glyphs to exact vector <path> outlines." },
         "pdf_path": { "type": "string", "description": "Optional output path for multi-page font-subsetted vector PDF." },
         "pdf_outlined": { "type": "boolean" },
+        "max_image_dpi": { "type": "number", "description": "Optional target DPI cap (e.g. 220) for embedded raster images in SVG/PDF." },
+        "image_quality": { "type": "integer", "description": "JPEG quality (1..=100, default 85) when downsampling opaque photos." },
         "thumbnail_path": { "type": "string", "description": "Optional output path for contact-sheet thumbnail PNG." },
         "scale": { "type": "number", "description": "Render scale relative to pt (default 1.5)." },
         "balanced_png": { "type": "boolean" },
@@ -310,6 +314,8 @@ fn tool_definitions() -> Value {
         "pdf_path": { "type": "string", "description": "Output path for 1-page pure-Rust font-subsetted vector .pdf (Ctrl+F searchable)." },
         "pdf_outlined": { "type": "boolean" },
         "pptx_path": { "type": "string", "description": "Optional output path for 1-slide native editable .pptx." },
+        "max_image_dpi": { "type": "number", "description": "Optional target DPI cap (e.g. 220) to anti-aliased downsample oversized raster images in PPTX/PDF/SVG." },
+        "image_quality": { "type": "integer", "description": "JPEG quality (1..=100, default 85) used when re-encoding opaque downsampled images." },
         "auto_patch": { "type": "boolean", "description": "Iteratively repair LABEL_OVERLAP, ARROW_CROSSING, VIEWBOX_CROP, and text overflow." },
         "max_iters": { "type": "integer", "description": "Maximum auto-patch iterations (default 6)." },
         "asset_root": { "type": "string", "description": "Optional root confining referenced image/SVG asset paths." }
@@ -643,6 +649,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(default)]
                 pdf_outlined: bool,
                 pptx_path: Option<PathBuf>,
+                max_image_dpi: Option<f32>,
+                image_quality: Option<u8>,
                 #[serde(default = "default_true_mcp")]
                 auto_patch: bool,
                 max_iters: Option<usize>,
@@ -665,6 +673,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 "pdf_path": a.pdf_path,
                 "pdf_outlined": a.pdf_outlined,
                 "pptx_path": a.pptx_path,
+                "max_image_dpi": a.max_image_dpi,
+                "image_quality": a.image_quality,
                 "auto_patch": a.auto_patch,
                 "max_iters": a.max_iters,
                 "font_dirs": a.fonts.font_dirs,
@@ -696,6 +706,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(default)]
                 pdf_outlined: bool,
                 pptx_path: Option<PathBuf>,
+                max_image_dpi: Option<f32>,
+                image_quality: Option<u8>,
                 #[serde(default)]
                 auto_patch: bool,
                 max_iters: Option<usize>,
@@ -742,6 +754,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     &SvgOptions {
                         text_to_path: a.svg_text_to_path,
                         embed_images: true,
+                        max_image_dpi: a.max_image_dpi,
+                        image_quality: a.image_quality.unwrap_or(85),
                     },
                 )
                 .map_err(|e| e.to_string())?;
@@ -795,6 +809,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     &assets,
                     &pdfp,
                     a.pdf_outlined,
+                    a.max_image_dpi,
+                    a.image_quality.unwrap_or(85),
                 )?);
             }
 
@@ -804,7 +820,11 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     &res.resolved,
                     &assets,
                     &pptx_p,
-                    &ExportOptions::default(),
+                    &ExportOptions {
+                        max_image_dpi: a.max_image_dpi,
+                        image_quality: a.image_quality.unwrap_or(85),
+                        ..Default::default()
+                    },
                 )
                 .map_err(|e| e.to_string())?;
                 export_rep = Some(rep);
@@ -871,6 +891,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 layout_part: Option<String>,
                 #[serde(default)]
                 inline_chart_data: bool,
+                max_image_dpi: Option<f32>,
+                image_quality: Option<u8>,
                 #[serde(default)]
                 auto_patch: bool,
                 max_iters: Option<usize>,
@@ -945,6 +967,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     template_pptx: template_path,
                     preserve_existing_slides: a.preserve_slides,
                     embed_chart_workbooks: !a.inline_chart_data,
+                    max_image_dpi: a.max_image_dpi,
+                    image_quality: a.image_quality.unwrap_or(85),
                     ..Default::default()
                 };
                 if let Some(lp) = a.layout_part {
@@ -967,6 +991,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     &SvgOptions {
                         text_to_path: a.svg_text_to_path,
                         embed_images: true,
+                        max_image_dpi: a.max_image_dpi,
+                        image_quality: a.image_quality.unwrap_or(85),
                     },
                 )
                 .map_err(|e| e.to_string())?;
@@ -980,6 +1006,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     &assets,
                     &pdfp,
                     a.pdf_outlined,
+                    a.max_image_dpi,
+                    a.image_quality.unwrap_or(85),
                 )?);
             }
             serde_json::to_string(&json!({
@@ -1085,6 +1113,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 quantize_png: bool,
                 #[serde(default)]
                 debug_overlay: bool,
+                max_image_dpi: Option<f32>,
+                image_quality: Option<u8>,
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
@@ -1178,6 +1208,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     &SvgOptions {
                         text_to_path: a.svg_text_to_path,
                         embed_images: true,
+                        max_image_dpi: a.max_image_dpi,
+                        image_quality: a.image_quality.unwrap_or(85),
                     },
                 )
                 .map_err(|e| e.to_string())?;
@@ -1191,6 +1223,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     &assets,
                     &pdfp,
                     a.pdf_outlined,
+                    a.max_image_dpi,
+                    a.image_quality.unwrap_or(85),
                 )?);
             }
             serde_json::to_string(&json!({
@@ -1280,19 +1314,26 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
 }
 
 #[cfg(feature = "pdf")]
+#[allow(clippy::too_many_arguments)]
 fn export_pdf_deck_mcp(
     resolved: &crate::layout::ResolvedDeck,
     meas: &mut CosmicMeasurer,
     assets: &AssetStore,
     pdf_path: &Path,
     outlined_text: bool,
+    max_image_dpi: Option<f32>,
+    image_quality: u8,
 ) -> Result<Value, String> {
     let rep = export_deck_pdf(
         resolved,
         meas,
         assets,
         pdf_path,
-        &PdfOptions { outlined_text },
+        &PdfOptions {
+            outlined_text,
+            max_image_dpi,
+            image_quality,
+        },
     )
     .map_err(|e| e.to_string())?;
     Ok(json!({
@@ -1304,12 +1345,15 @@ fn export_pdf_deck_mcp(
 }
 
 #[cfg(not(feature = "pdf"))]
+#[allow(clippy::too_many_arguments)]
 fn export_pdf_deck_mcp(
     _resolved: &crate::layout::ResolvedDeck,
     _meas: &mut CosmicMeasurer,
     _assets: &AssetStore,
     _pdf_path: &Path,
     _outlined_text: bool,
+    _max_image_dpi: Option<f32>,
+    _image_quality: u8,
 ) -> Result<Value, String> {
     Err("PDF export requires the `pdf` feature (enabled by default)".into())
 }
@@ -1325,6 +1369,8 @@ fn export_pdf_slide_mcp(
     assets: &AssetStore,
     pdf_path: &Path,
     outlined_text: bool,
+    max_image_dpi: Option<f32>,
+    image_quality: u8,
 ) -> Result<Value, String> {
     let rep = export_slide_pdf(
         slide,
@@ -1334,7 +1380,11 @@ fn export_pdf_slide_mcp(
         meas,
         assets,
         pdf_path,
-        &PdfOptions { outlined_text },
+        &PdfOptions {
+            outlined_text,
+            max_image_dpi,
+            image_quality,
+        },
     )
     .map_err(|e| e.to_string())?;
     Ok(json!({
@@ -1356,6 +1406,8 @@ fn export_pdf_slide_mcp(
     _assets: &AssetStore,
     _pdf_path: &Path,
     _outlined_text: bool,
+    _max_image_dpi: Option<f32>,
+    _image_quality: u8,
 ) -> Result<Value, String> {
     Err("PDF export requires the `pdf` feature (enabled by default)".into())
 }

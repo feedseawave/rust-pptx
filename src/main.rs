@@ -7,12 +7,14 @@ use rust_pptx::critique::{
 use rust_pptx::export_pdf::{PdfOptions, export_deck_pdf, export_slide_pdf};
 use rust_pptx::export_pptx::{ExportOptions, export_pptx_with_assets};
 use rust_pptx::export_svg::{SvgOptions, export_deck_svgs, write_slide_svg};
-use rust_pptx::ir::{DEFAULT_MIN_CAPTION_FONT_PT, DEFAULT_MIN_FONT_PT, Deck, DeckConstraints};
+use rust_pptx::ir::{
+    DEFAULT_MIN_CAPTION_FONT_PT, DEFAULT_MIN_FONT_PT, Deck, DeckConstraints, DensityPreset,
+};
 use rust_pptx::layout::{LayoutOptions, ResolvedDeck};
 use rust_pptx::measure::{CosmicMeasurer, FontConfig, TextMeasurer};
 use rust_pptx::ooxml_ops::{
-    AddSlideSource, FixOptions, ReplaceSpec, add_slide_pptx, clean_pptx, fix_pptx, pack_pptx,
-    rearrange_pptx, replace_pptx, unpack_pptx, validate_pptx,
+    AddSlideSource, CleanOptions, FixOptions, ReplaceSpec, add_slide_pptx, clean_pptx_with_options,
+    fix_pptx, pack_pptx, rearrange_pptx, replace_pptx, unpack_pptx, validate_pptx,
 };
 use rust_pptx::ooxml_read::{format_inventory_markdown, read_pptx};
 use rust_pptx::patch::{PatchSet, apply_patches};
@@ -77,6 +79,23 @@ enum InspectFormat {
     Text,
 }
 
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum DensityPresetArg {
+    Presentation,
+    ExecutiveDense,
+    AcademicFigure,
+}
+
+impl From<DensityPresetArg> for DensityPreset {
+    fn from(v: DensityPresetArg) -> Self {
+        match v {
+            DensityPresetArg::Presentation => DensityPreset::Presentation,
+            DensityPresetArg::ExecutiveDense => DensityPreset::ExecutiveDense,
+            DensityPresetArg::AcademicFigure => DensityPreset::AcademicFigure,
+        }
+    }
+}
+
 #[derive(Debug, Args)]
 struct TemplateBuildArgs {
     /// Template ID (`economist_spread`, `linear_kpi_card`, `nature_multipanel`, `bauhaus_poster`, `cad_redline_spec`).
@@ -116,6 +135,12 @@ struct TemplateBuildArgs {
     /// Export native editable 1-slide PPTX.
     #[arg(long)]
     pptx: Option<PathBuf>,
+    /// Optional target DPI cap (e.g. `220`) to anti-aliased downsample oversized raster images.
+    #[arg(long)]
+    max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque downsampled images.
+    #[arg(long, default_value_t = 85)]
+    image_quality: u8,
     /// Emit structured critique JSON to stdout or a file.
     #[arg(long, num_args = 0..=1, default_missing_value = "-")]
     critique: Option<String>,
@@ -205,6 +230,15 @@ struct BuildArgs {
     /// Keep chart data inline (`<c:strLit>`/`<c:numLit>`) without embedding `.xlsx` workbooks.
     #[arg(long)]
     inline_chart_data: bool,
+    /// Optional target DPI cap (e.g. `220`) to anti-aliased downsample oversized raster images in PPTX/PDF/SVG.
+    #[arg(long)]
+    max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque downsampled images.
+    #[arg(long, default_value_t = 85)]
+    image_quality: u8,
+    /// Override layout constraints with a named preset (`presentation`, `executive-dense`, `academic-figure`).
+    #[arg(long, value_enum)]
+    density_preset: Option<DensityPresetArg>,
     /// Apply a JSON `PatchSet` before running layout/critique.
     #[arg(long)]
     patch: Option<PathBuf>,
@@ -264,6 +298,12 @@ struct FigureArgs {
     /// Also export native editable 1-slide PPTX matching exact artboard dimensions.
     #[arg(long)]
     pptx: Option<PathBuf>,
+    /// Optional target DPI cap (e.g. `220`) to anti-aliased downsample oversized raster images in PPTX/PDF/SVG.
+    #[arg(long)]
+    max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque downsampled images.
+    #[arg(long, default_value_t = 85)]
+    image_quality: u8,
     /// Emit structured critique JSON (incl. LABEL_OVERLAP, ARROW_CROSSING, VIEWBOX_CROP).
     #[arg(long, num_args = 0..=1, default_missing_value = "-")]
     critique: Option<String>,
@@ -300,6 +340,9 @@ struct CritiqueArgs {
     /// Override minimum caption/footnote/badge font size in pt (default: 10.0).
     #[arg(long)]
     min_caption_font_pt: Option<f32>,
+    /// Override layout constraints with a named preset (`presentation`, `executive-dense`, `academic-figure`).
+    #[arg(long, value_enum)]
+    density_preset: Option<DensityPresetArg>,
     #[arg(long)]
     fail_on_critique: bool,
     #[arg(long)]
@@ -343,8 +386,15 @@ struct RenderArgs {
     svg_text_to_path: bool,
     #[arg(long)]
     pdf: Option<PathBuf>,
+    /// Outline PDF text glyphs as vector paths instead of embedding subsetted fonts.
     #[arg(long)]
     pdf_outlined: bool,
+    /// Optional target DPI cap (e.g. `220`) for embedded raster images in SVG/PDF output.
+    #[arg(long)]
+    max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque downsampled images.
+    #[arg(long, default_value_t = 85)]
+    image_quality: u8,
     #[command(flatten)]
     fonts: FontArgs,
     #[arg(long)]
@@ -460,11 +510,17 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
-    /// Remove orphaned parts and SHA-256 deduplicate `ppt/media/*` (replaces `clean.py`).
+    /// Remove orphaned parts, SHA-256 deduplicate `ppt/media/*`, and optionally downsample oversized images (replaces `clean.py`).
     Clean {
         input: PathBuf,
         #[arg(short, long)]
         output: PathBuf,
+        /// Optional target DPI cap (e.g. `220`) to downsample oversized embedded images inside `ppt/media/*`.
+        #[arg(long)]
+        max_image_dpi: Option<f32>,
+        /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque photos.
+        #[arg(long, default_value_t = 85)]
+        image_quality: u8,
     },
     /// Safely unpack a `.pptx`/`.potx` archive with pretty-printed XML (replaces `unpack.py`).
     Unpack {
@@ -622,14 +678,27 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             eprintln!("wrote {}", output.display());
             Ok(ExitCode::SUCCESS)
         }
-        Command::Clean { input, output } => {
-            let rep = clean_pptx(&input, &output)?;
+        Command::Clean {
+            input,
+            output,
+            max_image_dpi,
+            image_quality,
+        } => {
+            let rep = clean_pptx_with_options(
+                &input,
+                &output,
+                &CleanOptions {
+                    max_image_dpi,
+                    image_quality,
+                },
+            )?;
             eprintln!(
-                "cleaned {} -> {} (removed {}, deduped {} media, {} -> {} bytes)",
+                "cleaned {} -> {} (removed {}, deduped {} media, downsampled {} images, {} -> {} bytes)",
                 input.display(),
                 output.display(),
                 rep.removed_parts.len(),
                 rep.deduplicated_media,
+                rep.images_downsampled,
                 rep.bytes_before,
                 rep.bytes_after
             );
@@ -718,6 +787,9 @@ fn cmd_build(args: BuildArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
         layout_part,
         validate_pptx: do_validate,
         inline_chart_data,
+        max_image_dpi,
+        image_quality,
+        density_preset,
         patch,
         auto_patch,
         max_iters,
@@ -730,6 +802,11 @@ fn cmd_build(args: BuildArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let t0 = Instant::now();
     let raw = String::from_utf8(read_file_bounded(&input, MAX_XML_PART_BYTES)?)?;
     let mut deck = Deck::from_json_deck_or_figure(&raw)?;
+    if let Some(p) = density_preset {
+        let keep_pb = deck.constraints.parity_buffer_pct;
+        deck.constraints = DeckConstraints::from_preset(p.into());
+        deck.constraints.parity_buffer_pct = keep_pb;
+    }
     if let Some(pb) = parity_buffer {
         deck.constraints.parity_buffer_pct = pb;
     }
@@ -827,6 +904,8 @@ fn cmd_build(args: BuildArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
             &SvgOptions {
                 text_to_path: svg_text_to_path,
                 embed_images: true,
+                max_image_dpi,
+                image_quality,
             },
         )?;
         eprintln!(
@@ -838,7 +917,15 @@ fn cmd_build(args: BuildArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     }
 
     if let Some(pdf_path) = pdf {
-        export_pdf_deck_cli(&loop_res.resolved, &mut measurer, &assets, &pdf_path, pdf_outlined)?;
+        export_pdf_deck_cli(
+            &loop_res.resolved,
+            &mut measurer,
+            &assets,
+            &pdf_path,
+            pdf_outlined,
+            max_image_dpi,
+            image_quality,
+        )?;
     }
 
     if let Some(pptx_path) = pptx {
@@ -853,6 +940,8 @@ fn cmd_build(args: BuildArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 preserve_existing_slides: preserve_slides,
                 include_notes: true,
                 embed_chart_workbooks: !inline_chart_data,
+                max_image_dpi,
+                image_quality,
                 ..Default::default()
             },
         )?;
@@ -929,6 +1018,8 @@ fn cmd_figure(args: FigureArgs) -> Result<ExitCode, Box<dyn std::error::Error>> 
         pdf,
         pdf_outlined,
         pptx,
+        max_image_dpi,
+        image_quality,
         critique,
         patch,
         auto_patch,
@@ -969,6 +1060,8 @@ fn cmd_figure(args: FigureArgs) -> Result<ExitCode, Box<dyn std::error::Error>> 
             pdf,
             pdf_outlined,
             pptx,
+            max_image_dpi,
+            image_quality,
             critique,
             auto_patch,
             max_iters,
@@ -1011,6 +1104,8 @@ fn cmd_template(action: TemplateAction) -> Result<ExitCode, Box<dyn std::error::
                 pdf,
                 pdf_outlined,
                 pptx,
+                max_image_dpi,
+                image_quality,
                 critique,
                 auto_patch,
                 max_iters,
@@ -1043,6 +1138,8 @@ fn cmd_template(action: TemplateAction) -> Result<ExitCode, Box<dyn std::error::
                     pdf,
                     pdf_outlined,
                     pptx,
+                    max_image_dpi,
+                    image_quality,
                     critique,
                     auto_patch,
                     max_iters,
@@ -1064,10 +1161,16 @@ fn cmd_critique(args: CritiqueArgs) -> Result<ExitCode, Box<dyn std::error::Erro
         output,
         min_font_pt,
         min_caption_font_pt,
+        density_preset,
         fail_on_critique,
         strict,
     } = args;
     let (resolved, _, mut constraints, measurer) = load_any_input(&input, &fonts, asset_root)?;
+    if let Some(p) = density_preset {
+        let keep_safe = constraints.check_safe_margin;
+        constraints = DeckConstraints::from_preset(p.into());
+        constraints.check_safe_margin = keep_safe;
+    }
     if let Some(v) = min_font_pt {
         constraints.min_font_pt = v;
     }
@@ -1162,6 +1265,8 @@ fn cmd_render(args: RenderArgs) -> Result<ExitCode, Box<dyn std::error::Error>> 
         svg_text_to_path,
         pdf,
         pdf_outlined,
+        max_image_dpi,
+        image_quality,
         fonts,
         asset_root,
         scale,
@@ -1220,6 +1325,8 @@ fn cmd_render(args: RenderArgs) -> Result<ExitCode, Box<dyn std::error::Error>> 
             &SvgOptions {
                 text_to_path: svg_text_to_path,
                 embed_images: true,
+                max_image_dpi,
+                image_quality,
             },
         )?;
         eprintln!(
@@ -1230,7 +1337,15 @@ fn cmd_render(args: RenderArgs) -> Result<ExitCode, Box<dyn std::error::Error>> 
         );
     }
     if let Some(pdf_path) = pdf {
-        export_pdf_deck_cli(&resolved, &mut measurer, &assets, &pdf_path, pdf_outlined)?;
+        export_pdf_deck_cli(
+            &resolved,
+            &mut measurer,
+            &assets,
+            &pdf_path,
+            pdf_outlined,
+            max_image_dpi,
+            image_quality,
+        )?;
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -1349,12 +1464,15 @@ fn cmd_validate(args: ValidateArgs) -> Result<ExitCode, Box<dyn std::error::Erro
 }
 
 #[cfg(feature = "pdf")]
+#[allow(clippy::too_many_arguments)]
 fn export_pdf_deck_cli(
     resolved: &ResolvedDeck,
     measurer: &mut CosmicMeasurer,
     assets: &AssetStore,
     pdf_path: &Path,
     outlined_text: bool,
+    max_image_dpi: Option<f32>,
+    image_quality: u8,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let tp = Instant::now();
     let rep = export_deck_pdf(
@@ -1362,7 +1480,11 @@ fn export_pdf_deck_cli(
         measurer,
         assets,
         pdf_path,
-        &PdfOptions { outlined_text },
+        &PdfOptions {
+            outlined_text,
+            max_image_dpi,
+            image_quality,
+        },
     )?;
     eprintln!(
         "exported PDF ({} page(s), {} bytes, {} subset font(s)) in {:.1} ms -> {}",
@@ -1376,12 +1498,15 @@ fn export_pdf_deck_cli(
 }
 
 #[cfg(not(feature = "pdf"))]
+#[allow(clippy::too_many_arguments)]
 fn export_pdf_deck_cli(
     _resolved: &ResolvedDeck,
     _measurer: &mut CosmicMeasurer,
     _assets: &AssetStore,
     _pdf_path: &Path,
     _outlined_text: bool,
+    _max_image_dpi: Option<f32>,
+    _image_quality: u8,
 ) -> Result<(), Box<dyn std::error::Error>> {
     Err("PDF export requires the `pdf` feature (enabled by default)".into())
 }
@@ -1397,6 +1522,8 @@ fn export_pdf_slide_cli(
     assets: &AssetStore,
     pdf_path: &Path,
     outlined_text: bool,
+    max_image_dpi: Option<f32>,
+    image_quality: u8,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let tp = Instant::now();
     let rep = export_slide_pdf(
@@ -1407,7 +1534,11 @@ fn export_pdf_slide_cli(
         measurer,
         assets,
         pdf_path,
-        &PdfOptions { outlined_text },
+        &PdfOptions {
+            outlined_text,
+            max_image_dpi,
+            image_quality,
+        },
     )?;
     eprintln!(
         "exported PDF (1 page, {} bytes, {} subset font(s)) in {:.1} ms -> {}",
@@ -1430,6 +1561,8 @@ fn export_pdf_slide_cli(
     _assets: &AssetStore,
     _pdf_path: &Path,
     _outlined_text: bool,
+    _max_image_dpi: Option<f32>,
+    _image_quality: u8,
 ) -> Result<(), Box<dyn std::error::Error>> {
     Err("PDF export requires the `pdf` feature (enabled by default)".into())
 }
@@ -1445,6 +1578,8 @@ struct FigureRunOpts {
     pdf: Option<PathBuf>,
     pdf_outlined: bool,
     pptx: Option<PathBuf>,
+    max_image_dpi: Option<f32>,
+    image_quality: u8,
     critique: Option<String>,
     auto_patch: bool,
     max_iters: usize,
@@ -1508,6 +1643,8 @@ fn run_figure_deck(
             &SvgOptions {
                 text_to_path: opts.svg_text_to_path,
                 embed_images: true,
+                max_image_dpi: opts.max_image_dpi,
+                image_quality: opts.image_quality,
             },
         )?;
         eprintln!(
@@ -1570,6 +1707,8 @@ fn run_figure_deck(
             &assets,
             &pdf_path,
             opts.pdf_outlined,
+            opts.max_image_dpi,
+            opts.image_quality,
         )?;
     }
 
@@ -1579,7 +1718,11 @@ fn run_figure_deck(
             &loop_res.resolved,
             &assets,
             &pptx_path,
-            &ExportOptions::default(),
+            &ExportOptions {
+                max_image_dpi: opts.max_image_dpi,
+                image_quality: opts.image_quality,
+                ..Default::default()
+            },
         )?;
         eprintln!(
             "exported PPTX ({} bytes) in {:.1} ms -> {}",

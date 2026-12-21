@@ -20,7 +20,7 @@ use zune_jpeg::zune_core::options::DecoderOptions;
 pub enum AssetError {
     #[error(transparent)]
     Security(#[from] SecurityError),
-    #[error("unsupported image format (expected PNG, JPEG, or SVG)")]
+    #[error("unsupported image format (expected PNG, JPEG, WebP, GIF, or SVG)")]
     UnsupportedFormat,
     #[error("image dimensions {width}x{height} exceed safety limits ({MAX_IMAGE_DIM} max side / {MAX_IMAGE_PIXELS} pixels)")]
     DimensionsTooLarge { width: u32, height: u32 },
@@ -30,6 +30,12 @@ pub enum AssetError {
     PngEncode(String),
     #[error("JPEG decode error: {0}")]
     JpegDecode(String),
+    #[error("JPEG encode error: {0}")]
+    JpegEncode(String),
+    #[error("WebP decode error: {0}")]
+    WebpDecode(String),
+    #[error("GIF decode error: {0}")]
+    GifDecode(String),
     #[error("SVG error: {0}")]
     Svg(String),
     #[error("SVG support disabled (compile with default feature `svg`)")]
@@ -40,6 +46,8 @@ pub enum AssetError {
 pub enum AssetFormat {
     Png,
     Jpeg,
+    Webp,
+    Gif,
     Svg,
 }
 
@@ -48,6 +56,8 @@ impl AssetFormat {
         match self {
             AssetFormat::Png => "png",
             AssetFormat::Jpeg => "jpg",
+            AssetFormat::Webp => "webp",
+            AssetFormat::Gif => "gif",
             AssetFormat::Svg => "svg",
         }
     }
@@ -56,6 +66,8 @@ impl AssetFormat {
         match self {
             AssetFormat::Png => "image/png",
             AssetFormat::Jpeg => "image/jpeg",
+            AssetFormat::Webp => "image/webp",
+            AssetFormat::Gif => "image/gif",
             AssetFormat::Svg => "image/svg+xml",
         }
     }
@@ -129,6 +141,12 @@ pub fn detect_format(bytes: &[u8]) -> Option<AssetFormat> {
     if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
         return Some(AssetFormat::Jpeg);
     }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some(AssetFormat::Webp);
+    }
+    if bytes.len() >= 6 && (&bytes[0..6] == b"GIF87a" || &bytes[0..6] == b"GIF89a") {
+        return Some(AssetFormat::Gif);
+    }
     let head_len = bytes.len().min(512);
     if let Ok(head) = std::str::from_utf8(&bytes[..head_len]) {
         let t = head.trim_start();
@@ -176,6 +194,19 @@ pub fn load_asset_from_bytes(bytes: Vec<u8>) -> Result<AssetData, AssetError> {
                 .ok_or_else(|| AssetError::JpegDecode("missing JPEG info".to_string()))?;
             (u32::from(info.width), u32::from(info.height))
         }
+        AssetFormat::Webp => {
+            let dec = image_webp::WebPDecoder::new(Cursor::new(&bytes))
+                .map_err(|e| AssetError::WebpDecode(e.to_string()))?;
+            dec.dimensions()
+        }
+        AssetFormat::Gif => {
+            let mut opts = gif::DecodeOptions::new();
+            opts.set_color_output(gif::ColorOutput::RGBA);
+            let dec = opts
+                .read_info(Cursor::new(&bytes))
+                .map_err(|e| AssetError::GifDecode(e.to_string()))?;
+            (u32::from(dec.width()), u32::from(dec.height()))
+        }
         AssetFormat::Svg => parse_svg_dimensions(&bytes)?,
     };
     check_dims(width_px, height_px)?;
@@ -199,6 +230,8 @@ pub fn decode_to_pixmap(
     match asset.format {
         AssetFormat::Png => decode_png(&asset.raw_bytes),
         AssetFormat::Jpeg => decode_jpeg(&asset.raw_bytes),
+        AssetFormat::Webp => decode_webp(&asset.raw_bytes),
+        AssetFormat::Gif => decode_gif(&asset.raw_bytes),
         AssetFormat::Svg => rasterize_svg_pixmap(&asset.raw_bytes, target_w, target_h),
     }
 }
@@ -281,6 +314,395 @@ fn decode_jpeg(bytes: &[u8]) -> Result<Pixmap, AssetError> {
         *px = premul(chunk[0], chunk[1], chunk[2], chunk[3]);
     }
     Ok(pixmap)
+}
+
+fn decode_webp(bytes: &[u8]) -> Result<Pixmap, AssetError> {
+    let mut dec = image_webp::WebPDecoder::new(Cursor::new(bytes))
+        .map_err(|e| AssetError::WebpDecode(e.to_string()))?;
+    let (w, h) = dec.dimensions();
+    check_dims(w, h)?;
+    let has_alpha = dec.has_alpha();
+    let buf_len = dec
+        .output_buffer_size()
+        .ok_or_else(|| AssetError::WebpDecode("output buffer size overflow".to_string()))?;
+    let max_buf = (MAX_IMAGE_PIXELS as usize).saturating_mul(4);
+    if buf_len > max_buf {
+        return Err(AssetError::DimensionsTooLarge { width: w, height: h });
+    }
+    let mut buf = vec![0u8; buf_len];
+    dec.read_image(&mut buf)
+        .map_err(|e| AssetError::WebpDecode(e.to_string()))?;
+    let mut pixmap = Pixmap::new(w, h).ok_or(AssetError::DimensionsTooLarge {
+        width: w,
+        height: h,
+    })?;
+    if has_alpha {
+        for (px, chunk) in pixmap.pixels_mut().iter_mut().zip(buf.as_chunks::<4>().0) {
+            *px = premul(chunk[0], chunk[1], chunk[2], chunk[3]);
+        }
+    } else {
+        for (px, chunk) in pixmap.pixels_mut().iter_mut().zip(buf.as_chunks::<3>().0) {
+            *px = premul(chunk[0], chunk[1], chunk[2], 255);
+        }
+    }
+    Ok(pixmap)
+}
+
+fn decode_gif(bytes: &[u8]) -> Result<Pixmap, AssetError> {
+    let mut opts = gif::DecodeOptions::new();
+    opts.set_color_output(gif::ColorOutput::RGBA);
+    let mut dec = opts
+        .read_info(Cursor::new(bytes))
+        .map_err(|e| AssetError::GifDecode(e.to_string()))?;
+    let w = u32::from(dec.width());
+    let h = u32::from(dec.height());
+    check_dims(w, h)?;
+    let frame = dec
+        .read_next_frame()
+        .map_err(|e| AssetError::GifDecode(e.to_string()))?
+        .ok_or_else(|| AssetError::GifDecode("GIF contains no image frames".to_string()))?;
+    let mut pixmap = Pixmap::new(w, h).ok_or(AssetError::DimensionsTooLarge {
+        width: w,
+        height: h,
+    })?;
+    let fw = usize::from(frame.width);
+    let fh = usize::from(frame.height);
+    let fleft = usize::from(frame.left);
+    let ftop = usize::from(frame.top);
+    let canvas_w = w as usize;
+    let canvas_h = h as usize;
+    let dst = pixmap.pixels_mut();
+    let chunks = frame.buffer.as_chunks::<4>().0;
+    for fy in 0..fh {
+        let dy = ftop.saturating_add(fy);
+        if dy >= canvas_h {
+            break;
+        }
+        for fx in 0..fw {
+            let dx = fleft.saturating_add(fx);
+            if dx >= canvas_w {
+                break;
+            }
+            if let Some(c) = chunks.get(fy.saturating_mul(fw).saturating_add(fx))
+                && let Some(slot) = dst.get_mut(dy.saturating_mul(canvas_w).saturating_add(dx))
+            {
+                *slot = premul(c[0], c[1], c[2], c[3]);
+            }
+        }
+    }
+    Ok(pixmap)
+}
+
+/// Pure safe-Rust anti-aliased separable area-averaging downsampler (operates in premultiplied RGBA
+/// space so transparent edges never suffer dark fringing and high shrink ratios stay moire-free).
+pub fn downsample_pixmap(src: &Pixmap, target_w: u32, target_h: u32) -> Result<Pixmap, AssetError> {
+    let sw = src.width();
+    let sh = src.height();
+    let tw = target_w.clamp(1, MAX_IMAGE_DIM);
+    let th = target_h.clamp(1, MAX_IMAGE_DIM);
+    check_dims(tw, th)?;
+    if sw == tw && sh == th {
+        return Ok(src.clone());
+    }
+
+    // Pass 1: Horizontal area-weighted integration (sw x sh -> tw x sh) in f32 premultiplied RGBA.
+    let sw_u = sw as usize;
+    let sh_u = sh as usize;
+    let tw_u = tw as usize;
+    let th_u = th as usize;
+    let src_px = src.pixels();
+    let mut tmp = vec![[0.0f32; 4]; tw_u.saturating_mul(sh_u)];
+    let x_scale = sw as f32 / tw as f32;
+    for dx in 0..tw_u {
+        let x0 = dx as f32 * x_scale;
+        let x1 = ((dx + 1) as f32 * x_scale).min(sw as f32);
+        let ix0 = (x0.floor() as usize).min(sw_u.saturating_sub(1));
+        let ix1 = ((x1.ceil() as usize).max(ix0 + 1)).min(sw_u);
+        let span = (x1 - x0).max(1e-6);
+        for y in 0..sh_u {
+            let row = y.saturating_mul(sw_u);
+            let mut acc = [0.0f32; 4];
+            for sx in ix0..ix1 {
+                let w = ((sx + 1) as f32).min(x1) - (sx as f32).max(x0);
+                if w <= 0.0 {
+                    continue;
+                }
+                if let Some(p) = src_px.get(row + sx) {
+                    acc[0] += p.red() as f32 * w;
+                    acc[1] += p.green() as f32 * w;
+                    acc[2] += p.blue() as f32 * w;
+                    acc[3] += p.alpha() as f32 * w;
+                }
+            }
+            let inv = 1.0 / span;
+            if let Some(slot) = tmp.get_mut(y.saturating_mul(tw_u) + dx) {
+                *slot = [acc[0] * inv, acc[1] * inv, acc[2] * inv, acc[3] * inv];
+            }
+        }
+    }
+
+    // Pass 2: Vertical area-weighted integration (tw x sh -> tw x th).
+    let mut out = Pixmap::new(tw, th).ok_or(AssetError::DimensionsTooLarge {
+        width: tw,
+        height: th,
+    })?;
+    let dst_px = out.pixels_mut();
+    let y_scale = sh as f32 / th as f32;
+    for dy in 0..th_u {
+        let y0 = dy as f32 * y_scale;
+        let y1 = ((dy + 1) as f32 * y_scale).min(sh as f32);
+        let iy0 = (y0.floor() as usize).min(sh_u.saturating_sub(1));
+        let iy1 = ((y1.ceil() as usize).max(iy0 + 1)).min(sh_u);
+        let span = (y1 - y0).max(1e-6);
+        let inv = 1.0 / span;
+        let out_row = dy.saturating_mul(tw_u);
+        for dx in 0..tw_u {
+            let mut acc = [0.0f32; 4];
+            for sy in iy0..iy1 {
+                let w = ((sy + 1) as f32).min(y1) - (sy as f32).max(y0);
+                if w <= 0.0 {
+                    continue;
+                }
+                if let Some(p) = tmp.get(sy.saturating_mul(tw_u) + dx) {
+                    acc[0] += p[0] * w;
+                    acc[1] += p[1] * w;
+                    acc[2] += p[2] * w;
+                    acc[3] += p[3] * w;
+                }
+            }
+            let a = (acc[3] * inv).round().clamp(0.0, 255.0) as u8;
+            let r = (acc[0] * inv).round().clamp(0.0, a as f32) as u8;
+            let g = (acc[1] * inv).round().clamp(0.0, a as f32) as u8;
+            let b = (acc[2] * inv).round().clamp(0.0, a as f32) as u8;
+            if let Some(slot) = dst_px.get_mut(out_row + dx) {
+                *slot = PremultipliedColorU8::from_rgba(r, g, b, a)
+                    .unwrap_or(PremultipliedColorU8::TRANSPARENT);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Encode an opaque (or white-composited) `Pixmap` as a compact baseline JPEG (`quality`: 1..=100).
+pub fn encode_pixmap_jpeg(pixmap: &Pixmap, quality: u8) -> Result<Vec<u8>, AssetError> {
+    let w = u16::try_from(pixmap.width()).map_err(|_| AssetError::DimensionsTooLarge {
+        width: pixmap.width(),
+        height: pixmap.height(),
+    })?;
+    let h = u16::try_from(pixmap.height()).map_err(|_| AssetError::DimensionsTooLarge {
+        width: pixmap.width(),
+        height: pixmap.height(),
+    })?;
+    let pixels = pixmap.pixels();
+    let mut rgb = Vec::with_capacity(pixels.len().saturating_mul(3));
+    for px in pixels {
+        let a = px.alpha();
+        if a == 255 {
+            rgb.extend_from_slice(&[px.red(), px.green(), px.blue()]);
+        } else {
+            // Composite premultiplied RGB onto white background so translucent pixels stay clean.
+            let inv = 255u8.saturating_sub(a);
+            rgb.push(px.red().saturating_add(inv));
+            rgb.push(px.green().saturating_add(inv));
+            rgb.push(px.blue().saturating_add(inv));
+        }
+    }
+    let mut out = Vec::new();
+    let enc = jpeg_encoder::Encoder::new(&mut out, quality.clamp(1, 100));
+    enc.encode(&rgb, w, h, jpeg_encoder::ColorType::Rgb)
+        .map_err(|e| AssetError::JpegEncode(e.to_string()))?;
+    Ok(out)
+}
+
+/// Options controlling on-demand image downsampling during PPTX/PDF/SVG export and `clean`.
+#[derive(Debug, Clone, Copy)]
+pub struct ImageOptimizeOptions {
+    /// When `Some(dpi)` (e.g. `220.0`), raster images whose physical pixel size exceeds their
+    /// target layout rectangle at `dpi` are anti-aliased downsampled and re-encoded.
+    /// When `None`, PNG/JPEG bytes are embedded losslessly untouched.
+    pub max_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque photos.
+    pub jpeg_quality: u8,
+}
+
+impl Default for ImageOptimizeOptions {
+    fn default() -> Self {
+        Self {
+            max_dpi: None,
+            jpeg_quality: 85,
+        }
+    }
+}
+
+/// Prepared, universally compatible media payload ready for embedding into PPTX, PDF, or SVG.
+#[derive(Debug, Clone)]
+pub struct PreparedMedia {
+    pub bytes: Vec<u8>,
+    pub ext: &'static str,
+    pub content_type: &'static str,
+    pub width_px: u32,
+    pub height_px: u32,
+    pub downsampled: bool,
+}
+
+fn pixmap_has_transparency(pm: &Pixmap) -> bool {
+    pm.pixels().iter().any(|p| p.alpha() < 255)
+}
+
+fn compute_downsampled_dims(src_w: u32, src_h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
+    if src_w <= max_w && src_h <= max_h {
+        return (src_w, src_h);
+    }
+    let sx = max_w as f64 / src_w.max(1) as f64;
+    let sy = max_h as f64 / src_h.max(1) as f64;
+    let scale = sx.min(sy).clamp(1e-4, 1.0);
+    let tw = ((src_w as f64 * scale).round() as u32).clamp(1, src_w);
+    let th = ((src_h as f64 * scale).round() as u32).clamp(1, src_h);
+    (tw, th)
+}
+
+/// Prepare an `AssetData` for embedding inside a layout rectangle `dst_rect_pt` (with optional
+/// normalized `crop_uv` sub-rect in `[0, 1]`). Converts WebP/GIF to universal PNG/JPEG and,
+/// when `opts.max_dpi` is set, anti-aliased downsamples oversized rasters to avoid bloated decks.
+pub fn prepare_asset_for_rect(
+    asset: &AssetData,
+    dst_rect_pt: Rect,
+    crop_uv: Option<Rect>,
+    opts: ImageOptimizeOptions,
+) -> Result<PreparedMedia, AssetError> {
+    let uv_w = crop_uv.map(|u| u.width.clamp(0.05, 1.0)).unwrap_or(1.0);
+    let uv_h = crop_uv.map(|u| u.height.clamp(0.05, 1.0)).unwrap_or(1.0);
+    let eff_w_pt = (dst_rect_pt.width / uv_w).max(1.0);
+    let eff_h_pt = (dst_rect_pt.height / uv_h).max(1.0);
+
+    if asset.format == AssetFormat::Svg {
+        let scale = opts
+            .max_dpi
+            .filter(|d| d.is_finite() && *d > 0.0)
+            .map(|d| (d / 72.0).clamp(1.0, 4.0))
+            .unwrap_or(2.0);
+        let tw = (eff_w_pt * scale).round().clamp(32.0, 2400.0) as u32;
+        let th = (eff_h_pt * scale).round().clamp(32.0, 2400.0) as u32;
+        let png_bytes = rasterize_svg_png(&asset.raw_bytes, tw, th)?;
+        return Ok(PreparedMedia {
+            bytes: png_bytes,
+            ext: "png",
+            content_type: "image/png",
+            width_px: tw,
+            height_px: th,
+            downsampled: false,
+        });
+    }
+
+    let needs_transcode = matches!(asset.format, AssetFormat::Webp | AssetFormat::Gif);
+    let target_dims = opts
+        .max_dpi
+        .filter(|d| d.is_finite() && *d >= 36.0)
+        .map(|dpi| {
+            let max_w = ((eff_w_pt / 72.0) * dpi).ceil().clamp(16.0, MAX_IMAGE_DIM as f32) as u32;
+            let max_h = ((eff_h_pt / 72.0) * dpi).ceil().clamp(16.0, MAX_IMAGE_DIM as f32) as u32;
+            compute_downsampled_dims(asset.width_px, asset.height_px, max_w, max_h)
+        });
+    let will_shrink = target_dims
+        .map(|(tw, th)| tw < asset.width_px || th < asset.height_px)
+        .unwrap_or(false);
+
+    if !needs_transcode && !will_shrink {
+        return Ok(PreparedMedia {
+            bytes: asset.raw_bytes.clone(),
+            ext: asset.format.extension(),
+            content_type: asset.format.content_type(),
+            width_px: asset.width_px,
+            height_px: asset.height_px,
+            downsampled: false,
+        });
+    }
+
+    let decoded = decode_to_pixmap(asset, asset.width_px, asset.height_px)?;
+    let working = if let Some((tw, th)) = target_dims
+        && (tw < decoded.width() || th < decoded.height())
+    {
+        downsample_pixmap(&decoded, tw, th)?
+    } else {
+        decoded
+    };
+    let out_w = working.width();
+    let out_h = working.height();
+    let has_alpha = pixmap_has_transparency(&working);
+
+    let (encoded_bytes, ext, ct) = if has_alpha {
+        (encode_pixmap_png(&working, false)?, "png", "image/png")
+    } else if asset.format == AssetFormat::Jpeg {
+        (
+            encode_pixmap_jpeg(&working, opts.jpeg_quality)?,
+            "jpg",
+            "image/jpeg",
+        )
+    } else {
+        // For opaque PNG/WebP/GIF, pick the smaller of balanced PNG vs JPEG (preserving lossless PNG
+        // for crisp flat graphics/screenshots while compressing large photographic rasters cleanly).
+        let png_b = encode_pixmap_png(&working, false)?;
+        let jpg_b = encode_pixmap_jpeg(&working, opts.jpeg_quality)?;
+        if jpg_b.len().saturating_mul(10) < png_b.len().saturating_mul(8) {
+            (jpg_b, "jpg", "image/jpeg")
+        } else {
+            (png_b, "png", "image/png")
+        }
+    };
+
+    // Never bloat an already-native PNG/JPEG asset; fall back to untouched original if re-encoding wasn't smaller.
+    if !needs_transcode && encoded_bytes.len() >= asset.raw_bytes.len() {
+        return Ok(PreparedMedia {
+            bytes: asset.raw_bytes.clone(),
+            ext: asset.format.extension(),
+            content_type: asset.format.content_type(),
+            width_px: asset.width_px,
+            height_px: asset.height_px,
+            downsampled: false,
+        });
+    }
+
+    Ok(PreparedMedia {
+        bytes: encoded_bytes,
+        ext,
+        content_type: ct,
+        width_px: out_w,
+        height_px: out_h,
+        downsampled: will_shrink,
+    })
+}
+
+/// Optimize raw media bytes inside an existing `.pptx` (`clean --max-image-dpi`) given the
+/// maximum display size (`max_w_pt`, `max_h_pt`) at which the media part is rendered.
+/// Returns `Ok(Some(prepared))` only if the asset was downsampled (or transcoded) and strictly smaller.
+pub fn optimize_raw_media_bytes(
+    bytes: &[u8],
+    max_w_pt: f32,
+    max_h_pt: f32,
+    max_dpi: f32,
+    jpeg_quality: u8,
+) -> Result<Option<PreparedMedia>, AssetError> {
+    let Some(fmt) = detect_format(bytes) else {
+        return Ok(None);
+    };
+    if fmt == AssetFormat::Svg {
+        return Ok(None);
+    }
+    let asset = load_asset_from_bytes(bytes.to_vec())?;
+    let prepared = prepare_asset_for_rect(
+        &asset,
+        Rect::new(0.0, 0.0, max_w_pt.max(16.0), max_h_pt.max(16.0)),
+        None,
+        ImageOptimizeOptions {
+            max_dpi: Some(max_dpi),
+            jpeg_quality,
+        },
+    )?;
+    if prepared.downsampled && prepared.bytes.len() < bytes.len() {
+        Ok(Some(prepared))
+    } else {
+        Ok(None)
+    }
 }
 
 #[cfg(feature = "svg")]

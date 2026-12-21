@@ -1,4 +1,7 @@
-use crate::assets::{AssetError, AssetFormat, AssetStore, compute_fit_rects, rasterize_svg_png, sha256_hex};
+use crate::assets::{
+    AssetError, AssetStore, ImageOptimizeOptions, compute_fit_rects, prepare_asset_for_rect,
+    sha256_hex,
+};
 use crate::charts::{
     ChartOverlayShape, build_chart_xlsx, compute_chart_annotation_overlays,
     render_chart_xml_with_layout,
@@ -82,6 +85,11 @@ pub struct ExportOptions {
     pub embed_chart_workbooks: bool,
     /// ZIP DEFLATE compression level (`1..=9`, default `6`).
     pub compression_level: i64,
+    /// Optional target DPI cap (e.g. `220.0`) for downsampling oversized raster images.
+    /// `None` (default) embeds PNG/JPEG assets losslessly untouched.
+    pub max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) used when re-encoding opaque photos.
+    pub image_quality: u8,
 }
 
 impl Default for ExportOptions {
@@ -93,6 +101,8 @@ impl Default for ExportOptions {
             include_notes: true,
             embed_chart_workbooks: true,
             compression_level: 6,
+            max_image_dpi: None,
+            image_quality: 85,
         }
     }
 }
@@ -154,6 +164,7 @@ struct PackageEmitter {
     next_chart_num: u32,
     next_embed_num: u32,
     embed_chart_workbooks: bool,
+    image_opt: ImageOptimizeOptions,
     media_by_hash: HashMap<String, String>,     // sha256 -> ppt/media/imageN.ext
     media_parts: BTreeMap<String, Vec<u8>>,     // ppt/media/imageN.ext -> bytes
     media_exts: BTreeMap<String, String>,       // ext -> content_type
@@ -185,29 +196,22 @@ impl PackageEmitter {
         part
     }
 
-    fn register_asset(&mut self, assets: &AssetStore, key: &str, rect: Rect) -> Result<Option<String>, ExportError> {
+    fn register_asset(
+        &mut self,
+        assets: &AssetStore,
+        key: &str,
+        rect: Rect,
+        crop_uv: Option<Rect>,
+    ) -> Result<Option<String>, ExportError> {
         let Some(asset) = assets.get(key) else {
             return Ok(None);
         };
-        match asset.format {
-            AssetFormat::Png => Ok(Some(self.register_media(
-                asset.raw_bytes.clone(),
-                "png",
-                "image/png",
-            ))),
-            AssetFormat::Jpeg => Ok(Some(self.register_media(
-                asset.raw_bytes.clone(),
-                "jpg",
-                "image/jpeg",
-            ))),
-            AssetFormat::Svg => {
-                // Rasterize SVG to 2x crisp PNG for universal PowerPoint / LibreOffice / WPS compatibility.
-                let tw = (rect.width * 2.0).round().clamp(32.0, 1600.0) as u32;
-                let th = (rect.height * 2.0).round().clamp(32.0, 1600.0) as u32;
-                let png_bytes = rasterize_svg_png(&asset.raw_bytes, tw, th)?;
-                Ok(Some(self.register_media(png_bytes, "png", "image/png")))
-            }
-        }
+        let prepared = prepare_asset_for_rect(asset, rect, crop_uv, self.image_opt)?;
+        Ok(Some(self.register_media(
+            prepared.bytes,
+            prepared.ext,
+            prepared.content_type,
+        )))
     }
 
     fn emit_chart(
@@ -491,6 +495,10 @@ pub fn export_pptx_to_bytes_with_assets(
             ".xlsx",
         ) + 1,
         embed_chart_workbooks: opts.embed_chart_workbooks,
+        image_opt: ImageOptimizeOptions {
+            max_dpi: opts.max_image_dpi,
+            jpeg_quality: opts.image_quality,
+        },
         media_by_hash: HashMap::new(),
         media_parts: BTreeMap::new(),
         media_exts: BTreeMap::new(),
@@ -1659,20 +1667,22 @@ fn write_node_ooxml<W: Write>(
             crop,
             clip_shape,
         } => {
-            if let Some(media_part) = emitter.register_asset(assets, asset_key, node.content_rect)? {
+            let (uv, draw_rect) = if let Some([l, t, r, b]) = crop {
+                (
+                    Rect::new(*l, *t, 1.0 - *l - *r, 1.0 - *t - *b),
+                    node.content_rect,
+                )
+            } else {
+                compute_fit_rects(*intrinsic_w, *intrinsic_h, node.content_rect, *fit)
+            };
+            if let Some(media_part) =
+                emitter.register_asset(assets, asset_key, draw_rect, Some(uv))?
+            {
                 let target = format!(
                     "../{}",
                     media_part.strip_prefix("ppt/").unwrap_or(&media_part)
                 );
                 let rid = rels.add(REL_IMAGE, target, false);
-                let (uv, draw_rect) = if let Some([l, t, r, b]) = crop {
-                    (
-                        Rect::new(*l, *t, 1.0 - *l - *r, 1.0 - *t - *b),
-                        node.content_rect,
-                    )
-                } else {
-                    compute_fit_rects(*intrinsic_w, *intrinsic_h, node.content_rect, *fit)
-                };
                 write_picture_ooxml(
                     w,
                     id,
@@ -1958,7 +1968,8 @@ fn write_node_ooxml<W: Write>(
             ..
         } => {
             if let Some(key) = svg_key
-                && let Some(media_part) = emitter.register_asset(assets, key, node.content_rect)?
+                && let Some(media_part) =
+                    emitter.register_asset(assets, key, node.content_rect, None)?
             {
                 let target = format!(
                     "../{}",
