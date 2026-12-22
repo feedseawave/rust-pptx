@@ -3,7 +3,9 @@ mod common;
 use rust_pptx::assets::{AssetStore, decode_to_pixmap, load_asset_from_bytes};
 use rust_pptx::critique::{CrossingKind, IssueDetail, critique_deck};
 #[cfg(feature = "pdf")]
-use rust_pptx::export_pdf::{PdfOptions, export_deck_pdf, export_deck_pdf_bytes, export_slide_pdf_bytes};
+use rust_pptx::export_pdf::{
+    PdfOptions, export_deck_pdf, export_deck_pdf_bytes, export_slide_pdf_bytes,
+};
 use rust_pptx::export_pptx::{ExportOptions, export_pptx_to_bytes_with_assets};
 use rust_pptx::export_svg::{SvgOptions, export_deck_svgs, export_slide_svg};
 use rust_pptx::ir::{
@@ -28,10 +30,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "rust-pptx-vec-{tag}-{}",
-        std::process::id()
-    ));
+    let dir = std::env::temp_dir().join(format!("rust-pptx-vec-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir
@@ -151,13 +150,34 @@ fn deliberate_label_overlap_arrow_crossing_viewbox_crop_and_auto_patch() {
     // 2. Edge-node piercing (c-pierce goes straight from left-mid to right-mid through blocker)
     // 3. Label overlap (no label_bg, offset=0 sits directly on stroke and collides with blocker)
     // 4. Viewbox crop (out-of-bounds box poking right and bottom outside 480x280 canvas)
-    let mut c_x1 = make_conn("c-x1", "tl", AnchorSide::Right, "br", AnchorSide::Left, ConnectorRouting::Straight);
+    let mut c_x1 = make_conn(
+        "c-x1",
+        "tl",
+        AnchorSide::Right,
+        "br",
+        AnchorSide::Left,
+        ConnectorRouting::Straight,
+    );
     c_x1.label = Some("Crossing Label".into());
     c_x1.label_offset_pt = 0.0;
     c_x1.label_bg = None; // triggers LABEL_OVERLAP against own line / obstacles
 
-    let c_x2 = make_conn("c-x2", "bl", AnchorSide::Right, "tr", AnchorSide::Left, ConnectorRouting::Straight);
-    let c_pierce = make_conn("c-pierce", "left-m", AnchorSide::Right, "right-m", AnchorSide::Left, ConnectorRouting::Straight);
+    let c_x2 = make_conn(
+        "c-x2",
+        "bl",
+        AnchorSide::Right,
+        "tr",
+        AnchorSide::Left,
+        ConnectorRouting::Straight,
+    );
+    let c_pierce = make_conn(
+        "c-pierce",
+        "left-m",
+        AnchorSide::Right,
+        "right-m",
+        AnchorSide::Left,
+        ConnectorRouting::Straight,
+    );
 
     let mut out_box = abs_box("crop-node", 440.0, 250.0, 80.0, 50.0, "Cropped");
     out_box.style.rotation_deg = 12.0;
@@ -398,8 +418,14 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
                                 gradient: GradientSpec {
                                     angle_deg: 90.0,
                                     stops: vec![
-                                        GradientStop { pos: 0.0, color: HexColor::from("#DBEAFE") },
-                                        GradientStop { pos: 1.0, color: HexColor::from("#BFDBFE") },
+                                        GradientStop {
+                                            pos: 0.0,
+                                            color: HexColor::from("#DBEAFE"),
+                                        },
+                                        GradientStop {
+                                            pos: 1.0,
+                                            color: HexColor::from("#BFDBFE"),
+                                        },
                                     ],
                                 },
                             })
@@ -452,22 +478,44 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
         54.0,
         BoxStyle {
             fill: Some(Fill::Solid(HexColor::from("#DCFCE7"))),
-            stroke: Some(Stroke { color: HexColor::from("#059669"), width_pt: 1.2, dashed: false }),
+            stroke: Some(Stroke {
+                color: HexColor::from("#059669"),
+                width_pt: 1.2,
+                dashed: false,
+            }),
             custom_path: Some(CustomPath {
                 subpaths: vec![CustomSubpath {
                     fill: true,
                     stroke: true,
                     ops: vec![
                         PathOp::MoveTo { x: 0.0, y: 0.5 },
-                        PathOp::QuadTo { cx: 0.5, cy: 0.0, x: 1.0, y: 0.5 },
-                        PathOp::CubicTo { c1x: 0.8, c1y: 1.0, c2x: 0.2, c2y: 1.0, x: 0.0, y: 0.5 },
+                        PathOp::QuadTo {
+                            cx: 0.5,
+                            cy: 0.0,
+                            x: 1.0,
+                            y: 0.5,
+                        },
+                        PathOp::CubicTo {
+                            c1x: 0.8,
+                            c1y: 1.0,
+                            c2x: 0.2,
+                            c2y: 1.0,
+                            x: 0.0,
+                            y: 0.5,
+                        },
                         PathOp::Close,
                     ],
                 }],
             }),
             ..Default::default()
         },
-        NodeKind::Decor { role: DecorRole::Accent, shape: DecorShape::Rect, label: None, text_style: None, svg_path: None },
+        NodeKind::Decor {
+            role: DecorRole::Accent,
+            shape: DecorShape::Rect,
+            label: None,
+            text_style: None,
+            svg_path: None,
+        },
     ));
 
     // Cropped PNG + SVG images
@@ -477,7 +525,10 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
         82.0,
         90.0,
         54.0,
-        BoxStyle { radius_pt: 8.0, ..Default::default() },
+        BoxStyle {
+            radius_pt: 8.0,
+            ..Default::default()
+        },
         NodeKind::Image {
             src: "tile.png".into(),
             fit: ImageFit::Cover,
@@ -532,7 +583,10 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
                 },
             ],
             role: TextRole::Body,
-            text_style: Some(TextStyleOverride { size_pt: Some(12.0), ..Default::default() }),
+            text_style: Some(TextStyleOverride {
+                size_pt: Some(12.0),
+                ..Default::default()
+            }),
         },
     ));
 
@@ -562,7 +616,10 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
             marker: BulletMarker::Disc,
             item_gap_pt: 4.0,
             indent_pt: 14.0,
-            text_style: Some(TextStyleOverride { size_pt: Some(11.0), ..Default::default() }),
+            text_style: Some(TextStyleOverride {
+                size_pt: Some(11.0),
+                ..Default::default()
+            }),
         },
     ));
 
@@ -593,7 +650,10 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
             zebra_fill: None,
             border_color: None,
             grid_lines: rust_pptx::ir::TableGridMode::All,
-            header_text_style: Some(TextStyleOverride { color: Some(HexColor::from("#FFFFFF")), ..Default::default() }),
+            header_text_style: Some(TextStyleOverride {
+                color: Some(HexColor::from("#FFFFFF")),
+                ..Default::default()
+            }),
             cell_text_style: None,
             cell_padding: None,
         },
@@ -615,7 +675,10 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
             cy,
             140.0,
             125.0,
-            BoxStyle { fill: Some(Fill::Solid(HexColor::from("#F8FAFC"))), ..Default::default() },
+            BoxStyle {
+                fill: Some(Fill::Solid(HexColor::from("#F8FAFC"))),
+                ..Default::default()
+            },
             NodeKind::ChartSlot {
                 title: cid.into(),
                 chart_kind: kind,
@@ -623,8 +686,18 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
                 data: Some(ChartData {
                     categories: vec!["A".into(), "B".into(), "C".into()],
                     series: vec![
-                        ChartSeries { name: "S1".into(), values: vec![10.0, 25.0, 18.0], color: None, ..Default::default() },
-                        ChartSeries { name: "S2".into(), values: vec![14.0, 19.0, 30.0], color: None, ..Default::default() },
+                        ChartSeries {
+                            name: "S1".into(),
+                            values: vec![10.0, 25.0, 18.0],
+                            color: None,
+                            ..Default::default()
+                        },
+                        ChartSeries {
+                            name: "S2".into(),
+                            values: vec![14.0, 19.0, 30.0],
+                            color: None,
+                            ..Default::default()
+                        },
                     ],
                     show_legend: true,
                     show_values: show_vals,
@@ -655,21 +728,49 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
     ));
 
     // Connectors covering all 4 routings & all 6 arrowheads!
-    let mut c1 = make_conn("m-c1", "sh-0", AnchorSide::Right, "sh-1", AnchorSide::Left, ConnectorRouting::Straight);
+    let mut c1 = make_conn(
+        "m-c1",
+        "sh-0",
+        AnchorSide::Right,
+        "sh-1",
+        AnchorSide::Left,
+        ConnectorRouting::Straight,
+    );
     c1.start_arrow = ArrowHead::Dot;
     c1.end_arrow = ArrowHead::Arrow;
     c1.dashed = true;
     c1.label = Some("Dot->Arrow".into());
     c1.label_bg = Some(HexColor::from("#FFFFFF"));
 
-    let mut c2 = make_conn("m-c2", "sh-1", AnchorSide::Bottom, "sh-8", AnchorSide::Top, ConnectorRouting::Elbow);
+    let mut c2 = make_conn(
+        "m-c2",
+        "sh-1",
+        AnchorSide::Bottom,
+        "sh-8",
+        AnchorSide::Top,
+        ConnectorRouting::Elbow,
+    );
     c2.start_arrow = ArrowHead::Diamond;
     c2.end_arrow = ArrowHead::Bar;
 
-    let mut c3 = make_conn("m-c3", "sh-2", AnchorSide::Bottom, "sh-3", AnchorSide::Bottom, ConnectorRouting::Curved);
+    let mut c3 = make_conn(
+        "m-c3",
+        "sh-2",
+        AnchorSide::Bottom,
+        "sh-3",
+        AnchorSide::Bottom,
+        ConnectorRouting::Curved,
+    );
     c3.end_arrow = ArrowHead::Stealth;
 
-    let mut c4 = make_conn("m-c4", "sh-5", AnchorSide::Bottom, "sh-6", AnchorSide::Bottom, ConnectorRouting::Bracket);
+    let mut c4 = make_conn(
+        "m-c4",
+        "sh-5",
+        AnchorSide::Bottom,
+        "sh-6",
+        AnchorSide::Bottom,
+        ConnectorRouting::Bracket,
+    );
     c4.end_arrow = ArrowHead::None;
 
     let mut fig = Figure {
@@ -689,8 +790,14 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
             gradient: GradientSpec {
                 angle_deg: 180.0,
                 stops: vec![
-                    GradientStop { pos: 0.0, color: HexColor::from("#FFFFFF") },
-                    GradientStop { pos: 1.0, color: HexColor::from("#F8FAFC") },
+                    GradientStop {
+                        pos: 0.0,
+                        color: HexColor::from("#FFFFFF"),
+                    },
+                    GradientStop {
+                        pos: 1.0,
+                        color: HexColor::from("#F8FAFC"),
+                    },
                 ],
             },
         })),
@@ -713,7 +820,11 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
     )
     .unwrap();
     // auto_height should expand canvas height beyond 600 to wrap y=620+125=745 + margin.
-    assert!(resolved.canvas.height_pt >= 760.0, "got {}", resolved.canvas.height_pt);
+    assert!(
+        resolved.canvas.height_pt >= 760.0,
+        "got {}",
+        resolved.canvas.height_pt
+    );
 
     // 1. Editable SVG + Outlined SVG (and verify resvg parses & renders BOTH cleanly!)
     let svg_edit = export_slide_svg(
@@ -722,9 +833,17 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
         &resolved.theme,
         &mut cm,
         &assets,
-        &SvgOptions { text_to_path: false, embed_images: true, ..Default::default() },
+        &SvgOptions {
+            text_to_path: false,
+            embed_images: true,
+            ..Default::default()
+        },
     );
-    assert!(svg_edit.contains("<text ") && svg_edit.contains("id=\"node-sh-0\"") && svg_edit.contains("id=\"connector-m-c1\""));
+    assert!(
+        svg_edit.contains("<text ")
+            && svg_edit.contains("id=\"node-sh-0\"")
+            && svg_edit.contains("id=\"connector-m-c1\"")
+    );
     let svg_asset_edit = load_asset_from_bytes(svg_edit.as_bytes().to_vec()).unwrap();
     let pm_edit = decode_to_pixmap(&svg_asset_edit, 400, 400).unwrap();
     assert_eq!(pm_edit.width(), 400);
@@ -735,7 +854,11 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
         &resolved.theme,
         &mut cm,
         &assets,
-        &SvgOptions { text_to_path: true, embed_images: true, ..Default::default() },
+        &SvgOptions {
+            text_to_path: true,
+            embed_images: true,
+            ..Default::default()
+        },
     );
     assert!(!svg_path.contains("<tspan") && svg_path.contains("<path d=\"M"));
     let svg_asset_path = load_asset_from_bytes(svg_path.as_bytes().to_vec()).unwrap();
@@ -743,7 +866,14 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
     assert_eq!(pm_path.width(), 400);
 
     // Also test export_deck_svgs
-    let svgs = export_deck_svgs(&resolved, &mut cm, &assets, &td.join("svgs"), &SvgOptions::default()).unwrap();
+    let svgs = export_deck_svgs(
+        &resolved,
+        &mut cm,
+        &assets,
+        &td.join("svgs"),
+        &SvgOptions::default(),
+    )
+    .unwrap();
     assert_eq!(svgs.len(), 1);
 
     // 2. Pure-Rust subsetted PDF (both searchable embedded fonts AND outlined_text=true)
@@ -756,13 +886,20 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
             &resolved.title,
             &mut cm,
             &assets,
-            &PdfOptions { outlined_text: false, ..Default::default() },
+            &PdfOptions {
+                outlined_text: false,
+                ..Default::default()
+            },
         )
         .unwrap();
         assert!(pdf_bytes.starts_with(b"%PDF-"));
         assert_eq!(pdf_rep.pages, 1);
         assert!(pdf_rep.fonts_embedded >= 2);
-        assert!(pdf_bytes.len() < 300_000, "subsetted PDF should be compact, got {} B", pdf_bytes.len());
+        assert!(
+            pdf_bytes.len() < 300_000,
+            "subsetted PDF should be compact, got {} B",
+            pdf_bytes.len()
+        );
         let pdf_latin1: String = pdf_bytes.iter().map(|&b| b as char).collect();
         assert!(pdf_latin1.contains("/Subtype /Type0"));
         assert!(pdf_latin1.contains("/CIDFontType2"));
@@ -773,12 +910,22 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
             &resolved,
             &mut cm,
             &assets,
-            &PdfOptions { outlined_text: true, ..Default::default() },
+            &PdfOptions {
+                outlined_text: true,
+                ..Default::default()
+            },
         )
         .unwrap();
         assert!(pdf_out.starts_with(b"%PDF-"));
 
-        let file_rep = export_deck_pdf(&resolved, &mut cm, &assets, &td.join("deck.pdf"), &PdfOptions::default()).unwrap();
+        let file_rep = export_deck_pdf(
+            &resolved,
+            &mut cm,
+            &assets,
+            &td.join("deck.pdf"),
+            &PdfOptions::default(),
+        )
+        .unwrap();
         assert_eq!(file_rep.pages, 1);
     }
 
@@ -789,7 +936,10 @@ fn presets_auto_height_all_shapes_charts_svg_pdf_and_pptx_matrix() {
         &resolved.theme,
         &mut cm,
         None,
-        &RenderOptions { scale: 1.0, ..Default::default() },
+        &RenderOptions {
+            scale: 1.0,
+            ..Default::default()
+        },
     )
     .unwrap();
     assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
@@ -808,11 +958,23 @@ fn all_five_showcase_figures_strict_pass_and_resvg_svg_parity() {
         return;
     };
     let examples = [
-        ("fig_paper_ieee", include_str!("../examples/fig_paper_ieee.json")),
-        ("fig_comparison_card", include_str!("../examples/fig_comparison_card.json")),
+        (
+            "fig_paper_ieee",
+            include_str!("../examples/fig_paper_ieee.json"),
+        ),
+        (
+            "fig_comparison_card",
+            include_str!("../examples/fig_comparison_card.json"),
+        ),
         ("fig_poster", include_str!("../examples/fig_poster.json")),
-        ("fig_ui_wireframe", include_str!("../examples/fig_ui_wireframe.json")),
-        ("fig_whitepaper", include_str!("../examples/fig_whitepaper.json")),
+        (
+            "fig_ui_wireframe",
+            include_str!("../examples/fig_ui_wireframe.json"),
+        ),
+        (
+            "fig_whitepaper",
+            include_str!("../examples/fig_whitepaper.json"),
+        ),
     ];
 
     for (name, raw) in examples {
@@ -848,7 +1010,11 @@ fn all_five_showcase_figures_strict_pass_and_resvg_svg_parity() {
             &res.resolved.theme,
             &mut cm,
             &assets,
-            &SvgOptions { text_to_path: true, embed_images: true, ..Default::default() },
+            &SvgOptions {
+                text_to_path: true,
+                embed_images: true,
+                ..Default::default()
+            },
         );
         let asset = load_asset_from_bytes(svg_p.into_bytes()).unwrap();
         let pm = decode_to_pixmap(&asset, 320, 200).unwrap();
@@ -902,25 +1068,43 @@ fn cli_figure_build_render_vector_and_mcp_figure_sandbox() {
         .arg("figure")
         .arg(&fig_in)
         .args(&font_args)
-        .args(["--auto-patch", "--fail-on-critique", "--strict", "--print-fonts"])
-        .arg("--svg").arg(td.join("f.svg"))
-        .arg("--png").arg(td.join("f.png"))
-        .arg("--pdf").arg(td.join("f.pdf"))
-        .arg("--pptx").arg(td.join("f.pptx"))
-        .arg("--emit-patched").arg(td.join("f.patched.json"))
-        .arg("--critique").arg(td.join("f.crit.json"))
+        .args([
+            "--auto-patch",
+            "--fail-on-critique",
+            "--strict",
+            "--print-fonts",
+        ])
+        .arg("--svg")
+        .arg(td.join("f.svg"))
+        .arg("--png")
+        .arg(td.join("f.png"))
+        .arg("--pdf")
+        .arg(td.join("f.pdf"))
+        .arg("--pptx")
+        .arg(td.join("f.pptx"))
+        .arg("--emit-patched")
+        .arg(td.join("f.patched.json"))
+        .arg("--critique")
+        .arg(td.join("f.crit.json"))
         .status()
         .unwrap();
     assert!(st.success());
-    assert!(td.join("f.svg").exists() && td.join("f.png").exists() && td.join("f.pdf").exists() && td.join("f.pptx").exists());
+    assert!(
+        td.join("f.svg").exists()
+            && td.join("f.png").exists()
+            && td.join("f.pdf").exists()
+            && td.join("f.pptx").exists()
+    );
 
     // 2. CLI `render` existing PPTX -> SVG + PDF (without --png-dir!)
     let st_ren = Command::new(bin)
         .arg("render")
         .arg(td.join("f.pptx"))
         .args(&font_args)
-        .arg("--svg-dir").arg(td.join("ren-svg"))
-        .arg("--pdf").arg(td.join("ren.pdf"))
+        .arg("--svg-dir")
+        .arg(td.join("ren-svg"))
+        .arg("--pdf")
+        .arg(td.join("ren.pdf"))
         .status()
         .unwrap();
     assert!(st_ren.success());
@@ -932,8 +1116,10 @@ fn cli_figure_build_render_vector_and_mcp_figure_sandbox() {
         .arg(&fig_in)
         .args(&font_args)
         .arg("--auto-patch")
-        .arg("--svg-dir").arg(td.join("bld-svg"))
-        .arg("--pdf").arg(td.join("bld.pdf"))
+        .arg("--svg-dir")
+        .arg(td.join("bld-svg"))
+        .arg("--pdf")
+        .arg(td.join("bld.pdf"))
         .status()
         .unwrap();
     assert!(st_bld.success());
@@ -955,7 +1141,8 @@ fn cli_figure_build_render_vector_and_mcp_figure_sandbox() {
     .canonicalized()
     .unwrap();
 
-    let fig_json: Value = serde_json::from_str(include_str!("../examples/fig_comparison_card.json")).unwrap();
+    let fig_json: Value =
+        serde_json::from_str(include_str!("../examples/fig_comparison_card.json")).unwrap();
     let req_build = json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -973,8 +1160,16 @@ fn cli_figure_build_render_vector_and_mcp_figure_sandbox() {
         }
     });
     let resp = handle_json_line_with_config(&req_build.to_string(), &cfg).unwrap();
-    assert_eq!(resp["result"]["isError"], false, "build_figure failed: {resp}");
-    assert!(ws.join("card.svg").exists() && ws.join("card.png").exists() && ws.join("card.pdf").exists() && ws.join("card.pptx").exists());
+    assert_eq!(
+        resp["result"]["isError"], false,
+        "build_figure failed: {resp}"
+    );
+    assert!(
+        ws.join("card.svg").exists()
+            && ws.join("card.png").exists()
+            && ws.join("card.pdf").exists()
+            && ws.join("card.pptx").exists()
+    );
 
     let req_crit = json!({
         "jsonrpc": "2.0",
@@ -1003,7 +1198,10 @@ fn cli_figure_build_render_vector_and_mcp_figure_sandbox() {
         }
     });
     let resp_r = handle_json_line_with_config(&req_ren.to_string(), &cfg).unwrap();
-    assert_eq!(resp_r["result"]["isError"], false, "render_pptx failed: {resp_r}");
+    assert_eq!(
+        resp_r["result"]["isError"], false,
+        "render_pptx failed: {resp_r}"
+    );
     assert!(ws.join("out-ren.pdf").exists());
 
     // Sandbox escape rejection on build_figure pdf_path & svg_path
@@ -1044,12 +1242,29 @@ fn connector_validation_and_patch_error_paths() {
             abs_box("b", 180.0, 20.0, 80.0, 40.0, "B"),
         ],
         connectors: vec![
-            make_conn("dup", "a", AnchorSide::Right, "b", AnchorSide::Left, ConnectorRouting::Straight),
-            make_conn("dup", "a", AnchorSide::Bottom, "b", AnchorSide::Bottom, ConnectorRouting::Curved),
+            make_conn(
+                "dup",
+                "a",
+                AnchorSide::Right,
+                "b",
+                AnchorSide::Left,
+                ConnectorRouting::Straight,
+            ),
+            make_conn(
+                "dup",
+                "a",
+                AnchorSide::Bottom,
+                "b",
+                AnchorSide::Bottom,
+                ConnectorRouting::Curved,
+            ),
         ],
     };
     let bad_deck = fig.clone().into_deck();
-    assert!(matches!(bad_deck.validate(), Err(IrError::DuplicateConnectorId { .. })));
+    assert!(matches!(
+        bad_deck.validate(),
+        Err(IrError::DuplicateConnectorId { .. })
+    ));
 
     fig.connectors.pop();
     let deck = fig.into_deck();
@@ -1139,8 +1354,14 @@ fn studio_visual_primitives_all_four_backends_and_validation() {
             cy: 0.2,
             radius: 0.85,
             stops: vec![
-                GradientStop { pos: 0.0, color: HexColor::from("#1A2238") },
-                GradientStop { pos: 1.0, color: HexColor::from("#08090C") },
+                GradientStop {
+                    pos: 0.0,
+                    color: HexColor::from("#1A2238"),
+                },
+                GradientStop {
+                    pos: 1.0,
+                    color: HexColor::from("#08090C"),
+                },
             ],
         },
     });
@@ -1176,8 +1397,16 @@ fn studio_visual_primitives_all_four_backends_and_validation() {
                 34.0,
                 BoxStyle {
                     borders: Some(CellBorders {
-                        top: Some(Stroke { color: HexColor::from("#818CF8"), width_pt: 2.0, dashed: false }),
-                        bottom: Some(Stroke { color: HexColor::from("#38BDF8"), width_pt: 1.0, dashed: true }),
+                        top: Some(Stroke {
+                            color: HexColor::from("#818CF8"),
+                            width_pt: 2.0,
+                            dashed: false,
+                        }),
+                        bottom: Some(Stroke {
+                            color: HexColor::from("#38BDF8"),
+                            width_pt: 1.0,
+                            dashed: true,
+                        }),
                         left: None,
                         right: None,
                     }),
@@ -1293,14 +1522,25 @@ fn studio_visual_primitives_all_four_backends_and_validation() {
                 BoxStyle::default(),
                 NodeKind::Table {
                     headers: vec!["K".into(), "V".into()],
-                    rows: vec![vec![TableCell::Text("A".into()), TableCell::Text("1".into())]],
+                    rows: vec![vec![
+                        TableCell::Text("A".into()),
+                        TableCell::Text("1".into()),
+                    ]],
                     columns: vec![],
                     header_fill: Some(HexColor::from("#00000000")),
                     zebra_fill: None,
                     border_color: None,
                     grid_lines: TableGridMode::None,
-                    header_text_style: Some(TextStyleOverride { size_pt: Some(8.5), color: Some(HexColor::from("#94A3B8")), ..Default::default() }),
-                    cell_text_style: Some(TextStyleOverride { size_pt: Some(8.5), color: Some(HexColor::from("#F8FAFC")), ..Default::default() }),
+                    header_text_style: Some(TextStyleOverride {
+                        size_pt: Some(8.5),
+                        color: Some(HexColor::from("#94A3B8")),
+                        ..Default::default()
+                    }),
+                    cell_text_style: Some(TextStyleOverride {
+                        size_pt: Some(8.5),
+                        color: Some(HexColor::from("#F8FAFC")),
+                        ..Default::default()
+                    }),
                     cell_padding: None,
                 },
             ),
@@ -1399,24 +1639,56 @@ fn studio_visual_primitives_all_four_backends_and_validation() {
     deck.validate().unwrap();
     let assets = AssetStore::new();
     let resolved = layout_deck(&deck, &mut cm).unwrap();
-    let svg = export_slide_svg(&resolved.slides[0], &resolved.canvas, &resolved.theme, &mut cm, &assets, &SvgOptions::default());
+    let svg = export_slide_svg(
+        &resolved.slides[0],
+        &resolved.canvas,
+        &resolved.theme,
+        &mut cm,
+        &assets,
+        &SvgOptions::default(),
+    );
     assert!(svg.contains("<radialGradient"));
     assert!(svg.contains("<pattern"));
     assert!(svg.contains("letter-spacing=\"1.4\""));
-    let png = render_slide_png(&resolved.slides[0], &resolved.canvas, &resolved.theme, &mut cm, None, &RenderOptions { scale: 1.0, ..Default::default() }).unwrap();
+    let png = render_slide_png(
+        &resolved.slides[0],
+        &resolved.canvas,
+        &resolved.theme,
+        &mut cm,
+        None,
+        &RenderOptions {
+            scale: 1.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
     #[cfg(feature = "pdf")]
     {
-        let (pdf, _) = export_slide_pdf_bytes(&resolved.slides[0], &resolved.canvas, &resolved.theme, &resolved.title, &mut cm, &assets, &PdfOptions::default()).unwrap();
+        let (pdf, _) = export_slide_pdf_bytes(
+            &resolved.slides[0],
+            &resolved.canvas,
+            &resolved.theme,
+            &resolved.title,
+            &mut cm,
+            &assets,
+            &PdfOptions::default(),
+        )
+        .unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
     }
-    let (pptx, _) = export_pptx_to_bytes_with_assets(&resolved, &assets, &ExportOptions::default()).unwrap();
+    let (pptx, _) =
+        export_pptx_to_bytes_with_assets(&resolved, &assets, &ExportOptions::default()).unwrap();
     let vrep = validate_pptx_bytes(&pptx).unwrap();
     assert!(vrep.valid, "PPTX errors: {:?}", vrep.errors);
 
     // Validation rejects out-of-range pattern spacing & letter spacing.
     let mut bad = deck.clone();
-    bad.slides[0].pattern = Some(SurfacePattern::DotGrid { spacing_pt: 0.5, radius_pt: 1.0, color: HexColor::from("#FFFFFF") });
+    bad.slides[0].pattern = Some(SurfacePattern::DotGrid {
+        spacing_pt: 0.5,
+        radius_pt: 1.0,
+        color: HexColor::from("#FFFFFF"),
+    });
     assert!(bad.validate().is_err());
     let mut bad2 = deck;
     if let NodeKind::Title { text_style, .. } = &mut bad2.slides[0].nodes[0].kind {

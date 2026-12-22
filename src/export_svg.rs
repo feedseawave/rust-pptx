@@ -3,16 +3,19 @@ use crate::assets::{
 };
 use crate::charts::{ChartCanvas, render_chart_with};
 use crate::connectors::{ArrowGraphic, ConnectorSegment, ResolvedConnector, build_arrow_graphic};
+use crate::draw_common::{
+    BulletMarkerDraw, TableBorderDraw, build_chart_placeholder_plan, build_decor_shape_ops,
+    build_table_draw_plan, build_wireframe_chrome, decor_corner_radius, is_open_brace,
+    layout_bullet_items, resolve_decor_line, resolve_effective_stroke,
+};
 use crate::ir::{
-    BulletMarker, Canvas, CellBorders, ChartKind, CustomPath, CustomSubpath, DecorShape, Fill,
-    HexColor, ImageFit, PathOp, Rect, Rgba, Stroke, SurfacePattern, TableGridMode, TextAlign,
-    TextRun, TextStyle, Theme, VerticalAlign,
+    Canvas, CellBorders, CustomPath, CustomSubpath, DecorShape, Fill, ImageFit, PathOp, Rect, Rgba,
+    Stroke, SurfacePattern, TextAlign, TextRun, TextStyle, Theme, VerticalAlign,
 };
 use crate::layout::{ResolvedContent, ResolvedDeck, ResolvedNode, ResolvedSlide};
 use crate::measure::CosmicMeasurer;
 use crate::security::write_file_atomic;
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, TAU};
 use std::fmt::Write as FmtWrite;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -71,7 +74,8 @@ pub fn export_slide_svg(
     }
 
     // Interleave nodes and connectors stably by z_index (nodes before connectors on equal z_index).
-    let mut items: Vec<(i32, u8, usize)> = Vec::with_capacity(slide.nodes.len() + slide.connectors.len());
+    let mut items: Vec<(i32, u8, usize)> =
+        Vec::with_capacity(slide.nodes.len() + slide.connectors.len());
     for (i, n) in slide.nodes.iter().enumerate() {
         items.push((n.z_index, 0, i));
     }
@@ -82,7 +86,20 @@ pub fn export_slide_svg(
 
     for (_, kind, idx) in items {
         if kind == 0 {
-            ctx.draw_node(&slide.nodes[idx], theme, measurer, assets);
+            let chart_th;
+            let eff_theme = if matches!(slide.nodes[idx].content, ResolvedContent::ChartSlot { .. })
+            {
+                chart_th = crate::charts::chart_theme_for_node(
+                    theme,
+                    Some(&slide.background),
+                    &slide.nodes,
+                    idx,
+                );
+                &chart_th
+            } else {
+                theme
+            };
+            ctx.draw_node(&slide.nodes[idx], eff_theme, measurer, assets);
         } else {
             ctx.draw_connector(&slide.connectors[idx], theme, measurer);
         }
@@ -119,7 +136,15 @@ pub fn export_deck_svgs(
     for slide in &resolved.slides {
         let safe_id = sanitize_svg_id(&slide.id);
         let path = out_dir.join(format!("slide-{:02}-{safe_id}.svg", slide.index + 1));
-        write_slide_svg(slide, &resolved.canvas, &resolved.theme, measurer, assets, &path, opts)?;
+        write_slide_svg(
+            slide,
+            &resolved.canvas,
+            &resolved.theme,
+            measurer,
+            assets,
+            &path,
+            opts,
+        )?;
         paths.push(path);
     }
     Ok(paths)
@@ -170,7 +195,12 @@ impl<'a> SvgWriter<'a> {
         out
     }
 
-    fn resolve_fill_attr(&mut self, fill: &Fill, rect: Rect, opacity: f32) -> (String, Option<f32>) {
+    fn resolve_fill_attr(
+        &mut self,
+        fill: &Fill,
+        rect: Rect,
+        opacity: f32,
+    ) -> (String, Option<f32>) {
         match fill {
             Fill::Solid(hex) => {
                 let c = hex.to_rgba_lossy().with_opacity(opacity);
@@ -253,7 +283,9 @@ impl<'a> SvgWriter<'a> {
                 let sp = spacing_pt.clamp(4.0, 200.0);
                 let r = radius_pt.clamp(0.3, 12.0);
                 let (hex, op) = rgba_hex_and_opacity(color.to_rgba_lossy().with_opacity(opacity));
-                let op_attr = op.map(|a| format!(" fill-opacity=\"{}\"", fmt(a))).unwrap_or_default();
+                let op_attr = op
+                    .map(|a| format!(" fill-opacity=\"{}\"", fmt(a)))
+                    .unwrap_or_default();
                 let _ = writeln!(
                     self.defs,
                     "  <pattern id=\"{id}\" width=\"{s}\" height=\"{s}\" patternUnits=\"userSpaceOnUse\">\n    <circle cx=\"{h}\" cy=\"{h}\" r=\"{r}\" fill=\"{hex}\"{op_attr}/>\n  </pattern>",
@@ -270,7 +302,9 @@ impl<'a> SvgWriter<'a> {
                 let sp = spacing_pt.clamp(4.0, 200.0);
                 let w = width_pt.clamp(0.25, 4.0);
                 let (hex, op) = rgba_hex_and_opacity(color.to_rgba_lossy().with_opacity(opacity));
-                let op_attr = op.map(|a| format!(" stroke-opacity=\"{}\"", fmt(a))).unwrap_or_default();
+                let op_attr = op
+                    .map(|a| format!(" stroke-opacity=\"{}\"", fmt(a)))
+                    .unwrap_or_default();
                 let _ = writeln!(
                     self.defs,
                     "  <pattern id=\"{id}\" width=\"{s}\" height=\"{s}\" patternUnits=\"userSpaceOnUse\">\n    <path d=\"M {s} 0 L 0 0 0 {s}\" fill=\"none\" stroke=\"{hex}\" stroke-width=\"{w}\"{op_attr}/>\n  </pattern>",
@@ -289,7 +323,9 @@ impl<'a> SvgWriter<'a> {
                 let w = width_pt.clamp(0.25, 4.0);
                 let c = sp * 0.5;
                 let (hex, op) = rgba_hex_and_opacity(color.to_rgba_lossy().with_opacity(opacity));
-                let op_attr = op.map(|a| format!(" stroke-opacity=\"{}\"", fmt(a))).unwrap_or_default();
+                let op_attr = op
+                    .map(|a| format!(" stroke-opacity=\"{}\"", fmt(a)))
+                    .unwrap_or_default();
                 let _ = writeln!(
                     self.defs,
                     "  <pattern id=\"{id}\" width=\"{s}\" height=\"{s}\" patternUnits=\"userSpaceOnUse\">\n    <path d=\"M {x0} {c} L {x1} {c} M {c} {y0} L {c} {y1}\" fill=\"none\" stroke=\"{hex}\" stroke-width=\"{w}\"{op_attr}/>\n  </pattern>",
@@ -310,7 +346,9 @@ impl<'a> SvgWriter<'a> {
                 let sp = spacing_pt.clamp(4.0, 120.0);
                 let w = width_pt.clamp(0.25, 4.0);
                 let (hex, op) = rgba_hex_and_opacity(color.to_rgba_lossy().with_opacity(opacity));
-                let op_attr = op.map(|a| format!(" stroke-opacity=\"{}\"", fmt(a))).unwrap_or_default();
+                let op_attr = op
+                    .map(|a| format!(" stroke-opacity=\"{}\"", fmt(a)))
+                    .unwrap_or_default();
                 let _ = writeln!(
                     self.defs,
                     "  <pattern id=\"{id}\" width=\"{s}\" height=\"{s}\" patternUnits=\"userSpaceOnUse\">\n    <path d=\"M -1 1 L 1 -1 M 0 {s} L {s} 0 M {sm} {sp} L {sp} {sm}\" fill=\"none\" stroke=\"{hex}\" stroke-width=\"{w}\"{op_attr}/>\n  </pattern>",
@@ -326,7 +364,15 @@ impl<'a> SvgWriter<'a> {
 
     fn write_cell_borders(&mut self, rect: Rect, cb: &CellBorders, opacity: f32) {
         for seg in crate::draw_common::resolve_border_segments(rect, cb, opacity) {
-            self.write_line(seg.x0, seg.y0, seg.x1, seg.y1, seg.color, seg.width_pt, seg.dashed);
+            self.write_line(
+                seg.x0,
+                seg.y0,
+                seg.x1,
+                seg.y1,
+                seg.color,
+                seg.width_pt,
+                seg.dashed,
+            );
         }
     }
 
@@ -363,7 +409,10 @@ impl<'a> SvgWriter<'a> {
 
     fn register_clip_path(&mut self, d: &str) -> String {
         let id = self.alloc_id("clip");
-        let _ = writeln!(self.defs, "  <clipPath id=\"{id}\"><path d=\"{d}\"/></clipPath>");
+        let _ = writeln!(
+            self.defs,
+            "  <clipPath id=\"{id}\"><path d=\"{d}\"/></clipPath>"
+        );
         id
     }
 
@@ -407,7 +456,12 @@ impl<'a> SvgWriter<'a> {
         }
         let safe_id = sanitize_svg_id(&node.id);
         let _ = write!(self.body, "<g id=\"node-{safe_id}\"");
-        if let Some(tf) = node_transform_attr(node.rect, node.style.rotation_deg, node.style.flip_h, node.style.flip_v) {
+        if let Some(tf) = node_transform_attr(
+            node.rect,
+            node.style.rotation_deg,
+            node.style.flip_h,
+            node.style.flip_v,
+        ) {
             let _ = write!(self.body, " transform=\"{tf}\"");
         }
         self.body.push_str(">\n");
@@ -419,29 +473,16 @@ impl<'a> SvgWriter<'a> {
                 ..
             } = &node.content
         {
-            let (color, width, dashed) = if let Some(st) = &node.style.stroke {
-                (st.color.to_rgba_lossy().with_opacity(opacity), st.width_pt, st.dashed)
-            } else if let Some(fill) = &node.style.fill {
-                (
-                    fill.representative_rgba().with_opacity(opacity),
-                    if *shape == DecorShape::LineH {
-                        node.rect.height.max(1.0)
-                    } else {
-                        node.rect.width.max(1.0)
-                    },
-                    false,
-                )
-            } else {
-                (theme.border.to_rgba_lossy().with_opacity(opacity), 1.0, false)
-            };
-            let (x1, y1, x2, y2) = if *shape == DecorShape::LineH {
-                let y = node.rect.y + node.rect.height * 0.5;
-                (node.rect.x, y, node.rect.right(), y)
-            } else {
-                let x = node.rect.x + node.rect.width * 0.5;
-                (x, node.rect.y, x, node.rect.bottom())
-            };
-            self.write_line(x1, y1, x2, y2, color, width, dashed);
+            let line = resolve_decor_line(*shape, node.rect, &node.style, theme, opacity);
+            self.write_line(
+                line.x0,
+                line.y0,
+                line.x1,
+                line.y1,
+                line.color,
+                line.width_pt,
+                line.dashed,
+            );
             self.body.push_str("</g>\n");
             return;
         }
@@ -450,21 +491,8 @@ impl<'a> SvgWriter<'a> {
             ResolvedContent::Decor { shape, .. } => *shape,
             _ => DecorShape::Rect,
         };
-        let radius = match decor_shape {
-            DecorShape::Pill => (node.rect.height * 0.5).max(node.style.radius_pt),
-            DecorShape::RoundRect if node.style.radius_pt <= 0.0 => 8.0,
-            DecorShape::BrowserFrame if node.style.radius_pt <= 0.0 => 8.0,
-            DecorShape::PhoneFrame if node.style.radius_pt <= 0.0 => 22.0,
-            _ => node.style.radius_pt,
-        };
-
-        let is_open_brace = matches!(
-            decor_shape,
-            DecorShape::BraceLeft
-                | DecorShape::BraceRight
-                | DecorShape::BraceTop
-                | DecorShape::BraceBottom
-        );
+        let radius = decor_corner_radius(decor_shape, node.rect, node.style.radius_pt);
+        let is_brace = is_open_brace(decor_shape);
 
         let filter_attr = node.style.shadow.as_ref().map(|sh| {
             let fid = self.register_shadow(sh, opacity);
@@ -482,8 +510,16 @@ impl<'a> SvgWriter<'a> {
                 if let Some(d) = custom_subpath_svg_d(node.rect, sub) {
                     self.write_styled_path(
                         &d,
-                        if sub.fill { node.style.fill.as_ref() } else { None },
-                        if sub.stroke { node.style.stroke.as_ref() } else { None },
+                        if sub.fill {
+                            node.style.fill.as_ref()
+                        } else {
+                            None
+                        },
+                        if sub.stroke {
+                            node.style.stroke.as_ref()
+                        } else {
+                            None
+                        },
                         node.rect,
                         opacity,
                         filter_attr.as_deref(),
@@ -499,36 +535,25 @@ impl<'a> SvgWriter<'a> {
             || node.style.stroke.is_some()
             || node.style.pattern.is_some()
             || node.style.borders.is_some()
-            || is_open_brace
+            || is_brace
         {
             if let Some(d) = shape_svg_d(node.rect, decor_shape, radius) {
-                let effective_stroke = if is_open_brace && node.style.stroke.is_none() {
-                    Some(Stroke {
-                        color: node
-                            .style
-                            .fill
-                            .as_ref()
-                            .map(|f| HexColor(f.representative_rgba().to_hex()))
-                            .unwrap_or_else(|| theme.text_muted.clone()),
-                        width_pt: 1.5,
-                        dashed: false,
-                    })
-                } else {
-                    node.style.stroke.clone()
-                };
+                let effective_stroke = resolve_effective_stroke(is_brace, &node.style, theme);
                 if node.style.fill.is_some() || effective_stroke.is_some() {
                     self.write_styled_path(
                         &d,
-                        if is_open_brace { None } else { node.style.fill.as_ref() },
+                        if is_brace {
+                            None
+                        } else {
+                            node.style.fill.as_ref()
+                        },
                         effective_stroke.as_ref(),
                         node.rect,
                         opacity,
                         filter_attr.as_deref(),
                     );
                 }
-                if !is_open_brace
-                    && let Some(pat) = &node.style.pattern
-                {
+                if !is_brace && let Some(pat) = &node.style.pattern {
                     let pid = self.register_surface_pattern(pat, opacity);
                     let _ = writeln!(self.body, "  <path d=\"{d}\" fill=\"url(#{pid})\"/>");
                 }
@@ -600,70 +625,57 @@ impl<'a> SvgWriter<'a> {
                     .to_rgba_lossy()
                     .with_opacity(opacity);
                 let rect = node.content_rect;
-                let base_indent = (*indent_pt).max(0.0);
-                let mut y = rect.y;
-                let mut counters = [0usize; 9];
-                for (i, item) in items.iter().enumerate() {
-                    let lvl = (item.level() as usize).min(8);
-                    for c in &mut counters[(lvl + 1)..] {
-                        *c = 0;
-                    }
-                    let eff_marker = item.marker_override().unwrap_or(*marker);
-                    let pad = if eff_marker == BulletMarker::None {
-                        lvl as f32 * base_indent
-                    } else {
-                        (lvl + 1) as f32 * base_indent
-                    };
-                    let ih = item_heights_pt
-                        .get(i)
-                        .copied()
-                        .unwrap_or(style.size_pt * style.line_height);
-                    let prefix = if eff_marker == BulletMarker::Numbered {
-                        let p = format!("{}. ", counters[lvl] + 1);
-                        counters[lvl] += 1;
-                        p
-                    } else if lvl > 0 && eff_marker == BulletMarker::Disc {
-                        "◦ ".to_string()
-                    } else {
-                        eff_marker.prefix(i)
-                    };
-                    if eff_marker == BulletMarker::Check {
-                        let mx = rect.x + lvl as f32 * base_indent;
-                        let sz = (style.size_pt * 0.62).clamp(5.0, base_indent.max(5.0) * 0.85);
-                        let line_h = style.size_pt * style.line_height.max(1.0);
-                        let cy = y + line_h * 0.48;
-                        let (hex, op) = rgba_hex_and_opacity(fg);
-                        let _ = write!(
-                            self.body,
-                            "  <path d=\"M {} {} L {} {} L {} {}\" fill=\"none\" stroke=\"{hex}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
-                            fmt(mx + sz * 0.08),
-                            fmt(cy + sz * 0.04),
-                            fmt(mx + sz * 0.40),
-                            fmt(cy + sz * 0.36),
-                            fmt(mx + sz * 0.96),
-                            fmt(cy - sz * 0.30),
-                            fmt((style.size_pt * 0.13).max(1.2)),
-                        );
-                        if let Some(a) = op {
-                            let _ = write!(self.body, " stroke-opacity=\"{}\"", fmt(a));
+                for entry in layout_bullet_items(
+                    rect,
+                    items,
+                    item_heights_pt,
+                    *marker,
+                    *indent_pt,
+                    *item_gap_pt,
+                    style,
+                ) {
+                    match entry.marker {
+                        BulletMarkerDraw::None => {}
+                        BulletMarkerDraw::Check {
+                            pts,
+                            stroke_width_pt,
+                        } => {
+                            let (hex, op) = rgba_hex_and_opacity(fg);
+                            let _ = write!(
+                                self.body,
+                                "  <path d=\"M {} {} L {} {} L {} {}\" fill=\"none\" stroke=\"{hex}\" stroke-width=\"{}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                                fmt(pts[0].0),
+                                fmt(pts[0].1),
+                                fmt(pts[1].0),
+                                fmt(pts[1].1),
+                                fmt(pts[2].0),
+                                fmt(pts[2].1),
+                                fmt(stroke_width_pt.max(1.2)),
+                            );
+                            if let Some(a) = op {
+                                let _ = write!(self.body, " stroke-opacity=\"{}\"", fmt(a));
+                            }
+                            self.body.push_str("/>\n");
                         }
-                        self.body.push_str("/>\n");
-                    } else if !prefix.is_empty() {
-                        let marker_rect = Rect::new(rect.x + lvl as f32 * base_indent, y, base_indent, ih);
-                        let mut m_style = style.clone();
-                        m_style.align = TextAlign::Left;
-                        self.draw_text_block(
-                            &prefix,
-                            &[],
-                            &m_style,
-                            theme,
-                            marker_rect,
-                            fg,
-                            measurer,
-                            node.constraints.clip_overflow,
-                        );
+                        BulletMarkerDraw::Text {
+                            text: prefix,
+                            rect: marker_rect,
+                        } => {
+                            let mut m_style = style.clone();
+                            m_style.align = TextAlign::Left;
+                            self.draw_text_block(
+                                &prefix,
+                                &[],
+                                &m_style,
+                                theme,
+                                marker_rect,
+                                fg,
+                                measurer,
+                                node.constraints.clip_overflow,
+                            );
+                        }
                     }
-                    let text_rect = Rect::new(rect.x + pad, y, (rect.width - pad).max(1.0), ih);
+                    let item = &items[entry.index];
                     let runs = item.runs();
                     if runs.is_empty() {
                         let plain = item.plain_text();
@@ -672,7 +684,7 @@ impl<'a> SvgWriter<'a> {
                             &[],
                             style,
                             theme,
-                            text_rect,
+                            entry.text_rect,
                             fg,
                             measurer,
                             node.constraints.clip_overflow,
@@ -683,197 +695,40 @@ impl<'a> SvgWriter<'a> {
                             runs,
                             style,
                             theme,
-                            text_rect,
+                            entry.text_rect,
                             fg,
                             measurer,
                             node.constraints.clip_overflow,
                         );
                     }
-                    y += ih + item_gap_pt.max(0.0);
                 }
             }
-            ResolvedContent::Table {
-                col_widths_pt,
-                row_heights_pt,
-                col_aligns,
-                headers,
-                rows,
-                header_fill,
-                zebra_fill,
-                border_color,
-                grid_lines,
-                header_style,
-                cell_style,
-                cell_padding,
-                ..
-            } => {
-                let mut col_xs = Vec::with_capacity(col_widths_pt.len() + 1);
-                let mut acc_x = node.content_rect.x;
-                for &cw in col_widths_pt {
-                    col_xs.push(acc_x);
-                    acc_x += cw;
-                }
-                col_xs.push(acc_x);
-
-                let mut row_ys = Vec::with_capacity(row_heights_pt.len() + 1);
-                let mut acc_y = node.content_rect.y;
-                for &rh in row_heights_pt {
-                    row_ys.push(acc_y);
-                    acc_y += rh;
-                }
-                row_ys.push(acc_y);
-
-                let border = border_color.to_rgba_lossy().with_opacity(opacity);
-                let mut row_idx = 0usize;
-                if !headers.is_empty() {
-                    let y = row_ys.first().copied().unwrap_or(node.content_rect.y);
-                    let rh = row_heights_pt.first().copied().unwrap_or(24.0);
-                    let h_bg = header_fill.to_rgba_lossy().with_opacity(opacity);
-                    let h_fg = header_style
-                        .color
-                        .as_ref()
-                        .unwrap_or(&theme.text_primary)
-                        .to_rgba_lossy()
-                        .with_opacity(opacity);
-                    for (ci, &cw) in col_widths_pt.iter().enumerate() {
-                        let cell_rect = Rect::new(col_xs[ci], y, cw, rh);
-                        let h_stroke = match grid_lines {
-                            TableGridMode::All => Some((border, 0.75, false)),
-                            _ => None,
-                        };
-                        if h_bg.a > 0 || h_stroke.is_some() {
-                            self.write_rect(cell_rect, 0.0, if h_bg.a > 0 { Some(h_bg) } else { None }, h_stroke);
-                        }
-                        if *grid_lines == TableGridMode::Horizontal {
-                            self.write_line(
-                                cell_rect.x,
-                                cell_rect.bottom(),
-                                cell_rect.right(),
-                                cell_rect.bottom(),
-                                border,
-                                1.1,
-                                false,
-                            );
-                        }
-                        if let Some(txt) = headers.get(ci) {
-                            let mut st = header_style.clone();
-                            if let Some(&al) = col_aligns.get(ci) {
-                                st.align = al;
-                            }
-                            st.valign = VerticalAlign::Middle;
-                            self.draw_text_block(
-                                txt,
-                                &[],
-                                &st,
-                                theme,
-                                cell_padding.inset_rect(cell_rect),
-                                h_fg,
-                                measurer,
-                                true,
-                            );
-                        }
+            ResolvedContent::Table { .. } => {
+                let plan = build_table_draw_plan(node.content_rect, &node.content, theme, opacity);
+                for cell in plan.cells {
+                    if let Some(bg) = cell.fill {
+                        self.write_rect(cell.rect, 0.0, Some(bg), None);
                     }
-                    row_idx += 1;
-                }
-
-                let base_c_fg = cell_style
-                    .color
-                    .as_ref()
-                    .unwrap_or(&theme.text_primary)
-                    .to_rgba_lossy()
-                    .with_opacity(opacity);
-                let mut deferred_borders: Vec<(Rect, Option<&crate::ir::CellBorders>)> = Vec::new();
-                for (ri, row) in rows.iter().enumerate() {
-                    let gr = row_idx + ri;
-                    let y = row_ys.get(gr).copied().unwrap_or(node.content_rect.y);
-                    for (ci, cell) in row.iter().enumerate() {
-                        if cell.h_merge || cell.v_merge || ci >= col_widths_pt.len() {
-                            continue;
-                        }
-                        let cs = (cell.col_span.max(1) as usize).min(col_widths_pt.len() - ci);
-                        let rs = (cell.row_span.max(1) as usize)
-                            .min(row_heights_pt.len().saturating_sub(gr).max(1));
-                        let x = col_xs[ci];
-                        let cw = col_xs.get(ci + cs).copied().unwrap_or(x) - x;
-                        let rh = row_ys.get(gr + rs).copied().unwrap_or(y + 22.0) - y;
-                        let cell_rect = Rect::new(x, y, cw, rh);
-
-                        if let Some(bg_hex) = cell.fill.as_ref() {
-                            self.write_rect(
-                                cell_rect,
-                                0.0,
-                                Some(bg_hex.to_rgba_lossy().with_opacity(opacity)),
-                                None,
-                            );
-                        } else if cell.borders.is_none() {
-                            let bg_opt = if ri % 2 == 1 {
-                                zebra_fill.as_ref().or(match grid_lines {
-                                    TableGridMode::All => Some(&theme.surface),
-                                    _ => None,
-                                })
-                            } else {
-                                match grid_lines {
-                                    TableGridMode::All => Some(&theme.surface),
-                                    _ => None,
-                                }
-                            };
-                            if let Some(bg_hex) = bg_opt {
-                                self.write_rect(
-                                    cell_rect,
-                                    0.0,
-                                    Some(bg_hex.to_rgba_lossy().with_opacity(opacity)),
-                                    None,
-                                );
-                            }
-                        }
-                        deferred_borders.push((cell_rect, cell.borders.as_ref()));
-
-                        if !cell.text.is_empty() {
-                            let mut st = TextStyle::merged_over(cell.text_style.as_ref(), cell_style);
-                            if let Some(al) = cell.align.or_else(|| col_aligns.get(ci).copied()) {
-                                st.align = al;
-                            }
-                            st.valign = cell.valign.unwrap_or(VerticalAlign::Middle);
-                            let fg = cell
-                                .text_style
-                                .as_ref()
-                                .and_then(|o| o.color.as_ref())
-                                .map(|c| c.to_rgba_lossy().with_opacity(opacity))
-                                .unwrap_or(base_c_fg);
-                            self.draw_text_block(
-                                &cell.text,
-                                &[],
-                                &st,
-                                theme,
-                                cell_padding.inset_rect(cell_rect),
-                                fg,
-                                measurer,
-                                true,
-                            );
-                        }
+                    if let Some((txt, st, text_rect, fg)) = cell.text {
+                        self.draw_text_block(&txt, &[], &st, theme, text_rect, fg, measurer, true);
                     }
                 }
-                for (cell_rect, cb_opt) in deferred_borders {
-                    if let Some(cb) = cb_opt {
-                        self.write_cell_borders(cell_rect, cb, opacity);
-                    } else {
-                        match grid_lines {
-                            TableGridMode::All => {
-                                self.write_rect(cell_rect, 0.0, None, Some((border, 0.6, false)));
-                            }
-                            TableGridMode::Horizontal => {
-                                self.write_line(
-                                    cell_rect.x,
-                                    cell_rect.bottom(),
-                                    cell_rect.right(),
-                                    cell_rect.bottom(),
-                                    border.with_opacity(0.65),
-                                    0.55,
-                                    false,
-                                );
-                            }
-                            TableGridMode::None => {}
-                        }
+                for b in plan.borders {
+                    match b {
+                        TableBorderDraw::Rect {
+                            rect,
+                            color,
+                            width_pt,
+                        } => self.write_rect(rect, 0.0, None, Some((color, width_pt, false))),
+                        TableBorderDraw::Line {
+                            x0,
+                            y0,
+                            x1,
+                            y1,
+                            color,
+                            width_pt,
+                            dashed,
+                        } => self.write_line(x0, y0, x1, y1, color, width_pt, dashed),
                     }
                 }
             }
@@ -929,16 +784,21 @@ impl<'a> SvgWriter<'a> {
                         assets,
                     );
                 } else {
-                    self.draw_chart_placeholder(
+                    let plan = build_chart_placeholder_plan(
                         node.content_rect,
                         title,
                         *chart_kind,
                         data_ref,
                         caption.as_deref(),
                         theme,
-                        measurer,
                         opacity,
                     );
+                    for (bar_rect, bar_c) in plan.bars {
+                        self.write_rect(bar_rect, 3.0, Some(bar_c), None);
+                    }
+                    for (txt, st, tr, fg) in plan.texts {
+                        self.draw_text_block(&txt, &[], &st, theme, tr, fg, measurer, true);
+                    }
                 }
             }
             ResolvedContent::Decor {
@@ -995,70 +855,15 @@ impl<'a> SvgWriter<'a> {
         theme: &Theme,
         opacity: f32,
     ) {
-        let border_c = theme.border.to_rgba_lossy().with_opacity(opacity);
-        match shape {
-            DecorShape::BrowserFrame => {
-                let bar_h = 24.0f32.min(rect.height * 0.25);
-                if bar_h >= 12.0 {
-                    // Subtle chrome bar divider.
-                    self.write_line(
-                        rect.x,
-                        rect.y + bar_h,
-                        rect.right(),
-                        rect.y + bar_h,
-                        border_c,
-                        0.85,
-                        false,
-                    );
-                    // Three macOS-style traffic light dots.
-                    let cy = rect.y + bar_h * 0.5;
-                    let r = (bar_h * 0.18).clamp(2.2, 4.0);
-                    let colors = [
-                        Rgba { r: 239, g: 68, b: 68, a: 220 }.with_opacity(opacity),
-                        Rgba { r: 245, g: 158, b: 11, a: 220 }.with_opacity(opacity),
-                        Rgba { r: 34, g: 197, b: 94, a: 220 }.with_opacity(opacity),
-                    ];
-                    for (i, c) in colors.into_iter().enumerate() {
-                        let cx = rect.x + 12.0 + i as f32 * (r * 3.1);
-                        if cx + r < rect.right() {
-                            self.write_circle(cx, cy, r, c);
-                        }
-                    }
-                    // Subtle URL address pill in center.
-                    let pill_w = (rect.width * 0.42).clamp(36.0, 220.0);
-                    let pill_h = (bar_h * 0.52).max(8.0);
-                    let px = rect.x + (rect.width - pill_w) * 0.5;
-                    let py = rect.y + (bar_h - pill_h) * 0.5;
-                    if px > rect.x + 48.0 {
-                        let pill_c = Rgba { r: 148, g: 163, b: 184, a: 45 }.with_opacity(opacity);
-                        self.write_rect(
-                            Rect::new(px, py, pill_w, pill_h),
-                            pill_h * 0.5,
-                            Some(pill_c),
-                            None,
-                        );
-                    }
-                }
-            }
-            DecorShape::PhoneFrame => {
-                // Top dynamic-island / speaker notch pill.
-                let nw = (rect.width * 0.28).clamp(26.0, 84.0);
-                let nh = (rect.height * 0.018).clamp(5.0, 12.0);
-                let nx = rect.x + (rect.width - nw) * 0.5;
-                let ny = rect.y + (radius * 0.45).max(8.0);
-                if rect.height > 80.0 {
-                    let pill_c = Rgba { r: 15, g: 23, b: 42, a: 180 }.with_opacity(opacity);
-                    self.write_rect(Rect::new(nx, ny, nw, nh), nh * 0.5, Some(pill_c), None);
-                    // Bottom home indicator bar.
-                    let hw = (rect.width * 0.34).clamp(32.0, 110.0);
-                    let hh = 3.2f32;
-                    let hx = rect.x + (rect.width - hw) * 0.5;
-                    let hy = rect.bottom() - 10.0;
-                    let home_c = Rgba { r: 148, g: 163, b: 184, a: 170 }.with_opacity(opacity);
-                    self.write_rect(Rect::new(hx, hy, hw, hh), hh * 0.5, Some(home_c), None);
-                }
-            }
-            _ => {}
+        let chrome = build_wireframe_chrome(rect, shape, radius, theme, opacity);
+        for (x0, y0, x1, y1, color, width_pt) in chrome.lines {
+            self.write_line(x0, y0, x1, y1, color, width_pt, false);
+        }
+        for (cx, cy, r, color) in chrome.circles {
+            self.write_circle(cx, cy, r, color);
+        }
+        for (r_rect, r_rad, color) in chrome.rects {
+            self.write_rect(r_rect, r_rad, Some(color), None);
         }
     }
 
@@ -1200,8 +1005,22 @@ impl<'a> SvgWriter<'a> {
             self.write_rect(
                 dst,
                 0.0,
-                Some(Rgba { r: 226, g: 232, b: 240, a: 180 }),
-                Some((Rgba { r: 148, g: 163, b: 184, a: 220 }, 1.0, true)),
+                Some(Rgba {
+                    r: 226,
+                    g: 232,
+                    b: 240,
+                    a: 180,
+                }),
+                Some((
+                    Rgba {
+                        r: 148,
+                        g: 163,
+                        b: 184,
+                        a: 220,
+                    },
+                    1.0,
+                    true,
+                )),
             );
             return;
         };
@@ -1242,7 +1061,11 @@ impl<'a> SvgWriter<'a> {
                             combined.push_str(&sd);
                         }
                     }
-                    if combined.is_empty() { None } else { Some(combined) }
+                    if combined.is_empty() {
+                        None
+                    } else {
+                        Some(combined)
+                    }
                 })
                 .or_else(|| shape_svg_d(dst, clip_shape, radius_pt));
             clip_d.map(|d| self.register_clip_path(&d))
@@ -1284,71 +1107,6 @@ impl<'a> SvgWriter<'a> {
             let _ = write!(self.body, " clip-path=\"url(#{cid})\"");
         }
         self.body.push_str("/>\n");
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn draw_chart_placeholder(
-        &mut self,
-        content_rect: Rect,
-        title: &str,
-        chart_kind: ChartKind,
-        data_ref: &str,
-        caption: Option<&str>,
-        theme: &Theme,
-        measurer: &mut CosmicMeasurer,
-        opacity: f32,
-    ) {
-        let title_fg = theme.text_primary.to_rgba_lossy().with_opacity(opacity);
-        let muted_fg = theme.text_muted.to_rgba_lossy().with_opacity(opacity);
-        self.draw_text_block(
-            title,
-            &[],
-            &theme.typography.card_title,
-            theme,
-            Rect::new(content_rect.x, content_rect.y, content_rect.width, 22.0),
-            title_fg,
-            measurer,
-            true,
-        );
-        let meta = format!("[{chart_kind:?} · {data_ref}]");
-        self.draw_text_block(
-            &meta,
-            &[],
-            &theme.typography.caption,
-            theme,
-            Rect::new(content_rect.x, content_rect.y + 22.0, content_rect.width, 16.0),
-            muted_fg,
-            measurer,
-            true,
-        );
-        let plot_top = content_rect.y + 44.0;
-        let plot_bottom = content_rect.bottom() - if caption.is_some() { 18.0 } else { 4.0 };
-        let plot_h = (plot_bottom - plot_top).max(12.0);
-        let plot_w = content_rect.width.max(20.0);
-        let accent = theme.accent.to_rgba_lossy().with_opacity(opacity * 0.45);
-        let accent_hi = theme.accent.to_rgba_lossy().with_opacity(opacity * 0.78);
-        let bars = [0.38f32, 0.64, 0.52, 0.86, 0.71, 0.92];
-        let gap = 8.0f32;
-        let bw = ((plot_w - gap * (bars.len() - 1) as f32) / bars.len() as f32).max(6.0);
-        for (i, frac) in bars.iter().enumerate() {
-            let bh = plot_h * *frac;
-            let bx = content_rect.x + i as f32 * (bw + gap);
-            let by = plot_bottom - bh;
-            let c = if i % 2 == 1 { accent_hi } else { accent };
-            self.write_rect(Rect::new(bx, by, bw, bh), 3.0, Some(c), None);
-        }
-        if let Some(cap) = caption {
-            self.draw_text_block(
-                cap,
-                &[],
-                &theme.typography.caption,
-                theme,
-                Rect::new(content_rect.x, plot_bottom + 4.0, content_rect.width, 14.0),
-                muted_fg,
-                measurer,
-                true,
-            );
-        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1426,7 +1184,12 @@ impl<'a> SvgWriter<'a> {
                     if under || strike {
                         let lc = g
                             .color_opt
-                            .map(|c| Rgba { r: c.r(), g: c.g(), b: c.b(), a: c.a() })
+                            .map(|c| Rgba {
+                                r: c.r(),
+                                g: c.g(),
+                                b: c.b(),
+                                a: c.a(),
+                            })
                             .unwrap_or(fg);
                         let thick = (g.font_size * 0.06).max(0.75);
                         if under {
@@ -1451,7 +1214,12 @@ impl<'a> SvgWriter<'a> {
                 for g in lrun.glyphs {
                     let gc = g
                         .color_opt
-                        .map(|c| Rgba { r: c.r(), g: c.g(), b: c.b(), a: c.a() })
+                        .map(|c| Rgba {
+                            r: c.r(),
+                            g: c.g(),
+                            b: c.b(),
+                            a: c.a(),
+                        })
                         .unwrap_or(fg);
                     if gc.a == 0 {
                         continue;
@@ -1459,19 +1227,22 @@ impl<'a> SvgWriter<'a> {
                     let gx = ox + g.x + g.x_offset;
                     let gy = oy + lrun.line_y - g.y_offset;
                     let mut path_buf = String::new();
-                    font_system.db().with_face_data(g.font_id, |bytes, face_index| {
-                        if let Ok(face) = ttf_parser::Face::parse(bytes, face_index) {
-                            let upem = face.units_per_em().max(1) as f32;
-                            let s = g.font_size / upem;
-                            let mut builder = SvgGlyphOutliner {
-                                d: &mut path_buf,
-                                gx,
-                                gy,
-                                scale: s,
-                            };
-                            let _ = face.outline_glyph(ttf_parser::GlyphId(g.glyph_id), &mut builder);
-                        }
-                    });
+                    font_system
+                        .db()
+                        .with_face_data(g.font_id, |bytes, face_index| {
+                            if let Ok(face) = ttf_parser::Face::parse(bytes, face_index) {
+                                let upem = face.units_per_em().max(1) as f32;
+                                let s = g.font_size / upem;
+                                let mut builder = SvgGlyphOutliner {
+                                    d: &mut path_buf,
+                                    gx,
+                                    gy,
+                                    scale: s,
+                                };
+                                let _ = face
+                                    .outline_glyph(ttf_parser::GlyphId(g.glyph_id), &mut builder);
+                            }
+                        });
                     if !path_buf.is_empty() {
                         if let Some((_, existing)) = by_color.last_mut().filter(|(c, _)| *c == gc) {
                             existing.push(' ');
@@ -1497,14 +1268,23 @@ impl<'a> SvgWriter<'a> {
                     continue;
                 }
                 let baseline_y = oy + lrun.line_y;
-                let _ = write!(self.body, "  <text xml:space=\"preserve\" y=\"{}\">", fmt(baseline_y));
+                let _ = write!(
+                    self.body,
+                    "  <text xml:space=\"preserve\" y=\"{}\">",
+                    fmt(baseline_y)
+                );
 
                 let mut i = 0usize;
                 while i < lrun.glyphs.len() {
                     let g0 = &lrun.glyphs[i];
                     let color0 = g0
                         .color_opt
-                        .map(|c| Rgba { r: c.r(), g: c.g(), b: c.b(), a: c.a() })
+                        .map(|c| Rgba {
+                            r: c.r(),
+                            g: c.g(),
+                            b: c.b(),
+                            a: c.a(),
+                        })
                         .unwrap_or(fg);
                     let font_id0 = g0.font_id;
                     let size0 = g0.font_size;
@@ -1518,7 +1298,12 @@ impl<'a> SvgWriter<'a> {
                         let gj = &lrun.glyphs[j];
                         let cj = gj
                             .color_opt
-                            .map(|c| Rgba { r: c.r(), g: c.g(), b: c.b(), a: c.a() })
+                            .map(|c| Rgba {
+                                r: c.r(),
+                                g: c.g(),
+                                b: c.b(),
+                                a: c.a(),
+                            })
                             .unwrap_or(fg);
                         if gj.font_id == font_id0
                             && (gj.font_size - size0).abs() < 0.05
@@ -1576,7 +1361,11 @@ impl<'a> SvgWriter<'a> {
                             self.body.push_str(" font-style=\"italic\"");
                         }
                         if style.letter_spacing_pt.abs() > 0.01 {
-                            let _ = write!(self.body, " letter-spacing=\"{}\"", fmt(style.letter_spacing_pt));
+                            let _ = write!(
+                                self.body,
+                                " letter-spacing=\"{}\"",
+                                fmt(style.letter_spacing_pt)
+                            );
                         }
                         if let Some(a) = op {
                             let _ = write!(self.body, " fill-opacity=\"{}\"", fmt(a));
@@ -1595,7 +1384,12 @@ impl<'a> SvgWriter<'a> {
         }
 
         for (x0, y, x1, thick, lc) in lines {
-            self.write_rect(Rect::new(x0, y, (x1 - x0).max(0.5), thick), 0.0, Some(lc), None);
+            self.write_rect(
+                Rect::new(x0, y, (x1 - x0).max(0.5), thick),
+                0.0,
+                Some(lc),
+                None,
+            );
         }
 
         if clip_id.is_some() {
@@ -1624,7 +1418,10 @@ impl<'a> SvgWriter<'a> {
         let stroke_part = if let Some(st) = stroke {
             let c = st.color.to_rgba_lossy().with_opacity(opacity);
             let (hex, op) = rgba_hex_and_opacity(c);
-            let mut s = format!(" stroke=\"{hex}\" stroke-width=\"{}\"", fmt(st.width_pt.max(0.4)));
+            let mut s = format!(
+                " stroke=\"{hex}\" stroke-width=\"{}\"",
+                fmt(st.width_pt.max(0.4))
+            );
             if let Some(a) = op {
                 let _ = write!(s, " stroke-opacity=\"{}\"", fmt(a));
             }
@@ -1637,7 +1434,10 @@ impl<'a> SvgWriter<'a> {
             String::new()
         };
         let flt = filter_attr.unwrap_or("");
-        let _ = writeln!(self.body, "  <path d=\"{d}\"{fill_part}{stroke_part}{flt}/>");
+        let _ = writeln!(
+            self.body,
+            "  <path d=\"{d}\"{fill_part}{stroke_part}{flt}/>"
+        );
     }
 
     fn write_rect(
@@ -1814,7 +1614,10 @@ impl ChartCanvas for SvgWriter<'_> {
             .map(|&(x, y)| format!("{},{}", fmt(x), fmt(y)))
             .collect::<Vec<_>>()
             .join(" ");
-        let _ = writeln!(self.body, "  <polygon points=\"{pts_str}\" fill=\"url(#{id})\"/>");
+        let _ = writeln!(
+            self.body,
+            "  <polygon points=\"{pts_str}\" fill=\"url(#{id})\"/>"
+        );
     }
 
     fn stroke_polyline(&mut self, pts: &[(f32, f32)], color: Rgba, width: f32) {
@@ -1974,27 +1777,27 @@ fn node_transform_attr(rect: Rect, rot_deg: f32, flip_h: bool, flip_v: bool) -> 
     Some(parts.join(" "))
 }
 
-fn custom_subpath_svg_d(rect: Rect, sub: &CustomSubpath) -> Option<String> {
-    if rect.width <= 0.0 || rect.height <= 0.0 || sub.ops.is_empty() {
+fn path_ops_to_svg_d(ops: &[PathOp], ox: f32, oy: f32, sx: f32, sy: f32) -> Option<String> {
+    if ops.is_empty() {
         return None;
     }
-    let mut d = String::with_capacity(sub.ops.len() * 24);
-    for op in &sub.ops {
+    let mut d = String::with_capacity(ops.len() * 24);
+    for op in ops {
         match *op {
             PathOp::MoveTo { x, y } => {
-                let _ = write!(d, "M {} {} ", fmt(rect.x + x * rect.width), fmt(rect.y + y * rect.height));
+                let _ = write!(d, "M {} {} ", fmt(ox + x * sx), fmt(oy + y * sy));
             }
             PathOp::LineTo { x, y } => {
-                let _ = write!(d, "L {} {} ", fmt(rect.x + x * rect.width), fmt(rect.y + y * rect.height));
+                let _ = write!(d, "L {} {} ", fmt(ox + x * sx), fmt(oy + y * sy));
             }
             PathOp::QuadTo { cx, cy, x, y } => {
                 let _ = write!(
                     d,
                     "Q {} {}, {} {} ",
-                    fmt(rect.x + cx * rect.width),
-                    fmt(rect.y + cy * rect.height),
-                    fmt(rect.x + x * rect.width),
-                    fmt(rect.y + y * rect.height),
+                    fmt(ox + cx * sx),
+                    fmt(oy + cy * sy),
+                    fmt(ox + x * sx),
+                    fmt(oy + y * sy),
                 );
             }
             PathOp::CubicTo {
@@ -2008,12 +1811,12 @@ fn custom_subpath_svg_d(rect: Rect, sub: &CustomSubpath) -> Option<String> {
                 let _ = write!(
                     d,
                     "C {} {}, {} {}, {} {} ",
-                    fmt(rect.x + c1x * rect.width),
-                    fmt(rect.y + c1y * rect.height),
-                    fmt(rect.x + c2x * rect.width),
-                    fmt(rect.y + c2y * rect.height),
-                    fmt(rect.x + x * rect.width),
-                    fmt(rect.y + y * rect.height),
+                    fmt(ox + c1x * sx),
+                    fmt(oy + c1y * sy),
+                    fmt(ox + c2x * sx),
+                    fmt(oy + c2y * sy),
+                    fmt(ox + x * sx),
+                    fmt(oy + y * sy),
                 );
             }
             PathOp::Close => d.push_str("Z "),
@@ -2022,288 +1825,17 @@ fn custom_subpath_svg_d(rect: Rect, sub: &CustomSubpath) -> Option<String> {
     Some(d.trim_end().to_string())
 }
 
-/// Convert any `DecorShape` into an SVG path `d` attribute (shared exact geometry with PNG/PDF).
-pub(crate) fn shape_svg_d(rect: Rect, shape: DecorShape, radius_pt: f32) -> Option<String> {
-    let x = rect.x;
-    let y = rect.y;
-    let w = rect.width;
-    let h = rect.height;
-    if w <= 0.0 || h <= 0.0 {
+fn custom_subpath_svg_d(rect: Rect, sub: &CustomSubpath) -> Option<String> {
+    if rect.width <= 0.0 || rect.height <= 0.0 {
         return None;
     }
-    let poly = |pts: &[(f32, f32)]| -> String {
-        let mut s = String::new();
-        for (i, &(px, py)) in pts.iter().enumerate() {
-            let cmd = if i == 0 { 'M' } else { 'L' };
-            let _ = write!(s, "{cmd} {} {} ", fmt(px), fmt(py));
-        }
-        s.push('Z');
-        s
-    };
-
-    let d = match shape {
-        DecorShape::Ellipse => {
-            let cx = x + w * 0.5;
-            let cy = y + h * 0.5;
-            let rx = w * 0.5;
-            let ry = h * 0.5;
-            let kx = rx * 0.552_284_8;
-            let ky = ry * 0.552_284_8;
-            format!(
-                "M {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} Z",
-                fmt(cx), fmt(y),
-                fmt(cx + kx), fmt(y), fmt(x + w), fmt(cy - ky), fmt(x + w), fmt(cy),
-                fmt(x + w), fmt(cy + ky), fmt(cx + kx), fmt(y + h), fmt(cx), fmt(y + h),
-                fmt(cx - kx), fmt(y + h), fmt(x), fmt(cy + ky), fmt(x), fmt(cy),
-                fmt(x), fmt(cy - ky), fmt(cx - kx), fmt(y), fmt(cx), fmt(y),
-            )
-        }
-        DecorShape::BadgeCircle => {
-            let cx = x + w * 0.5;
-            let cy = y + h * 0.5;
-            let r = w.min(h) * 0.5;
-            let k = r * 0.552_284_8;
-            format!(
-                "M {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} Z",
-                fmt(cx), fmt(cy - r),
-                fmt(cx + k), fmt(cy - r), fmt(cx + r), fmt(cy - k), fmt(cx + r), fmt(cy),
-                fmt(cx + r), fmt(cy + k), fmt(cx + k), fmt(cy + r), fmt(cx), fmt(cy + r),
-                fmt(cx - k), fmt(cy + r), fmt(cx - r), fmt(cy + k), fmt(cx - r), fmt(cy),
-                fmt(cx - r), fmt(cy - k), fmt(cx - k), fmt(cy - r), fmt(cx), fmt(cy - r),
-            )
-        }
-        DecorShape::BraceLeft => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            format!(
-                "M {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {}",
-                fmt(x + w), fmt(y),
-                fmt(xm), fmt(y), fmt(xm), fmt(y + h * 0.15), fmt(xm), fmt(y + h * 0.35),
-                fmt(xm), fmt(ym - h * 0.05), fmt(xm), fmt(ym), fmt(x), fmt(ym),
-                fmt(xm), fmt(ym), fmt(xm), fmt(ym + h * 0.05), fmt(xm), fmt(y + h * 0.65),
-                fmt(xm), fmt(y + h * 0.85), fmt(xm), fmt(y + h), fmt(x + w), fmt(y + h),
-            )
-        }
-        DecorShape::BraceRight => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            format!(
-                "M {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {}",
-                fmt(x), fmt(y),
-                fmt(xm), fmt(y), fmt(xm), fmt(y + h * 0.15), fmt(xm), fmt(y + h * 0.35),
-                fmt(xm), fmt(ym - h * 0.05), fmt(xm), fmt(ym), fmt(x + w), fmt(ym),
-                fmt(xm), fmt(ym), fmt(xm), fmt(ym + h * 0.05), fmt(xm), fmt(y + h * 0.65),
-                fmt(xm), fmt(y + h * 0.85), fmt(xm), fmt(y + h), fmt(x), fmt(y + h),
-            )
-        }
-        DecorShape::BraceTop => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            format!(
-                "M {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {}",
-                fmt(x), fmt(y + h),
-                fmt(x), fmt(ym), fmt(x + w * 0.15), fmt(ym), fmt(x + w * 0.35), fmt(ym),
-                fmt(xm - w * 0.05), fmt(ym), fmt(xm), fmt(ym), fmt(xm), fmt(y),
-                fmt(xm), fmt(ym), fmt(xm + w * 0.05), fmt(ym), fmt(x + w * 0.65), fmt(ym),
-                fmt(x + w * 0.85), fmt(ym), fmt(x + w), fmt(ym), fmt(x + w), fmt(y + h),
-            )
-        }
-        DecorShape::BraceBottom => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            format!(
-                "M {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {} C {} {}, {} {}, {} {}",
-                fmt(x), fmt(y),
-                fmt(x), fmt(ym), fmt(x + w * 0.15), fmt(ym), fmt(x + w * 0.35), fmt(ym),
-                fmt(xm - w * 0.05), fmt(ym), fmt(xm), fmt(ym), fmt(xm), fmt(y + h),
-                fmt(xm), fmt(ym), fmt(xm + w * 0.05), fmt(ym), fmt(x + w * 0.65), fmt(ym),
-                fmt(x + w * 0.85), fmt(ym), fmt(x + w), fmt(ym), fmt(x + w), fmt(y),
-            )
-        }
-        DecorShape::Triangle => poly(&[(x + w * 0.5, y), (x + w, y + h), (x, y + h)]),
-        DecorShape::Diamond => poly(&[
-            (x + w * 0.5, y),
-            (x + w, y + h * 0.5),
-            (x + w * 0.5, y + h),
-            (x, y + h * 0.5),
-        ]),
-        DecorShape::RightArrow => {
-            let head = (w * 0.35).min(h * 0.8);
-            poly(&[
-                (x, y + h * 0.25),
-                (x + w - head, y + h * 0.25),
-                (x + w - head, y),
-                (x + w, y + h * 0.5),
-                (x + w - head, y + h),
-                (x + w - head, y + h * 0.75),
-                (x, y + h * 0.75),
-            ])
-        }
-        DecorShape::LeftArrow => {
-            let head = (w * 0.35).min(h * 0.8);
-            poly(&[
-                (x + w, y + h * 0.25),
-                (x + head, y + h * 0.25),
-                (x + head, y),
-                (x, y + h * 0.5),
-                (x + head, y + h),
-                (x + head, y + h * 0.75),
-                (x + w, y + h * 0.75),
-            ])
-        }
-        DecorShape::UpArrow => {
-            let head = (h * 0.35).min(w * 0.8);
-            poly(&[
-                (x + w * 0.5, y),
-                (x + w, y + head),
-                (x + w * 0.75, y + head),
-                (x + w * 0.75, y + h),
-                (x + w * 0.25, y + h),
-                (x + w * 0.25, y + head),
-                (x, y + head),
-            ])
-        }
-        DecorShape::DownArrow => {
-            let head = (h * 0.35).min(w * 0.8);
-            poly(&[
-                (x + w * 0.25, y),
-                (x + w * 0.75, y),
-                (x + w * 0.75, y + h - head),
-                (x + w, y + h - head),
-                (x + w * 0.5, y + h),
-                (x, y + h - head),
-                (x + w * 0.25, y + h - head),
-            ])
-        }
-        DecorShape::Parallelogram => {
-            let skew = (w * 0.22).min(h * 0.5);
-            poly(&[(x + skew, y), (x + w, y), (x + w - skew, y + h), (x, y + h)])
-        }
-        DecorShape::Trapezoid => {
-            let inset = (w * 0.2).min(h * 0.45);
-            poly(&[(x + inset, y), (x + w - inset, y), (x + w, y + h), (x, y + h)])
-        }
-        DecorShape::Pentagon => {
-            let notch = (w * 0.25).min(h * 0.55);
-            poly(&[
-                (x, y),
-                (x + w - notch, y),
-                (x + w, y + h * 0.5),
-                (x + w - notch, y + h),
-                (x, y + h),
-            ])
-        }
-        DecorShape::Hexagon => {
-            let dx = (w * 0.22).min(h * 0.5);
-            poly(&[
-                (x + dx, y),
-                (x + w - dx, y),
-                (x + w, y + h * 0.5),
-                (x + w - dx, y + h),
-                (x + dx, y + h),
-                (x, y + h * 0.5),
-            ])
-        }
-        DecorShape::Octagon => {
-            let d = (w.min(h) * 0.28).max(1.0);
-            poly(&[
-                (x + d, y),
-                (x + w - d, y),
-                (x + w, y + d),
-                (x + w, y + h - d),
-                (x + w - d, y + h),
-                (x + d, y + h),
-                (x, y + h - d),
-                (x, y + d),
-            ])
-        }
-        DecorShape::Plus => {
-            let t = w.min(h) * 0.28;
-            let x1 = x + (w - t) * 0.5;
-            let x2 = x1 + t;
-            let y1 = y + (h - t) * 0.5;
-            let y2 = y1 + t;
-            poly(&[
-                (x1, y),
-                (x2, y),
-                (x2, y1),
-                (x + w, y1),
-                (x + w, y2),
-                (x2, y2),
-                (x2, y + h),
-                (x1, y + h),
-                (x1, y2),
-                (x, y2),
-                (x, y1),
-                (x1, y1),
-            ])
-        }
-        DecorShape::Chevron => {
-            let notch = (w * 0.22).min(h * 0.55);
-            poly(&[
-                (x, y),
-                (x + w - notch, y),
-                (x + w, y + h * 0.5),
-                (x + w - notch, y + h),
-                (x, y + h),
-                (x + notch, y + h * 0.5),
-            ])
-        }
-        DecorShape::Star5 => {
-            let cx = x + w * 0.5;
-            let cy = y + h * 0.5;
-            let rx = w * 0.5;
-            let ry = h * 0.5;
-            let mut pts = Vec::with_capacity(10);
-            for i in 0..10 {
-                let a = -FRAC_PI_2 + i as f32 * (TAU / 10.0);
-                let m = if i % 2 == 0 { 1.0 } else { 0.4 };
-                pts.push((cx + rx * m * a.cos(), cy + ry * m * a.sin()));
-            }
-            poly(&pts)
-        }
-        DecorShape::Callout => {
-            let bh = h * 0.8;
-            poly(&[
-                (x, y),
-                (x + w, y),
-                (x + w, y + bh),
-                (x + w * 0.35, y + bh),
-                (x + w * 0.18, y + h),
-                (x + w * 0.2, y + bh),
-                (x, y + bh),
-            ])
-        }
-        _ => rounded_rect_svg_d(rect, radius_pt),
-    };
-    Some(d)
+    path_ops_to_svg_d(&sub.ops, rect.x, rect.y, rect.width, rect.height)
 }
 
-fn rounded_rect_svg_d(rect: Rect, radius_pt: f32) -> String {
-    let x = rect.x;
-    let y = rect.y;
-    let w = rect.width;
-    let h = rect.height;
-    let r = radius_pt.clamp(0.0, (w * 0.5).min(h * 0.5));
-    if r <= 0.25 {
-        return format!(
-            "M {} {} L {} {} L {} {} L {} {} Z",
-            fmt(x), fmt(y), fmt(x + w), fmt(y), fmt(x + w), fmt(y + h), fmt(x), fmt(y + h),
-        );
-    }
-    let k = r * 0.552_284_8;
-    format!(
-        "M {} {} L {} {} C {} {}, {} {}, {} {} L {} {} C {} {}, {} {}, {} {} L {} {} C {} {}, {} {}, {} {} L {} {} C {} {}, {} {}, {} {} Z",
-        fmt(x + r), fmt(y),
-        fmt(x + w - r), fmt(y),
-        fmt(x + w - r + k), fmt(y), fmt(x + w), fmt(y + r - k), fmt(x + w), fmt(y + r),
-        fmt(x + w), fmt(y + h - r),
-        fmt(x + w), fmt(y + h - r + k), fmt(x + w - r + k), fmt(y + h), fmt(x + w - r), fmt(y + h),
-        fmt(x + r), fmt(y + h),
-        fmt(x + r - k), fmt(y + h), fmt(x), fmt(y + h - r + k), fmt(x), fmt(y + h - r),
-        fmt(x), fmt(y + r),
-        fmt(x), fmt(y + r - k), fmt(x + r - k), fmt(y), fmt(x + r), fmt(y),
-    )
+/// Convert any `DecorShape` into an SVG path `d` attribute (shared exact geometry with PNG/PDF).
+pub(crate) fn shape_svg_d(rect: Rect, shape: DecorShape, radius_pt: f32) -> Option<String> {
+    let ops = build_decor_shape_ops(rect, shape, radius_pt);
+    path_ops_to_svg_d(&ops, 0.0, 0.0, 1.0, 1.0)
 }
 
 fn rgba_hex_and_opacity(c: Rgba) -> (String, Option<f32>) {

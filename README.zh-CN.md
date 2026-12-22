@@ -1,6 +1,6 @@
 # rust-pptx
 
-**单个约 8 MiB 纯 Rust 排版、审稿与导出引擎：一核四出（原生可编辑 `.pptx` / `.svg` / `.png` / 可 Ctrl+F 检索 `.pdf`），专为 AI Agent 与确定性出版打造。**
+**单个约 8.6 MiB 纯 Rust 排版、审稿、无损手术刀式编辑与导出引擎：一核四出（原生可编辑 `.pptx` / `.svg` / `.png` / 可 Ctrl+F 检索 `.pdf`），专为 AI Agent 与确定性出版打造。**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -8,7 +8,7 @@
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#1-安装或一键运行)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbid-brightgreen.svg)](Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE-MIT)
-[![MCP Ready](https://img.shields.io/badge/MCP-内置%2012%20个工具-6366f1.svg)](#mcp-服务接入claude-desktop--cursor)
+[![MCP Ready](https://img.shields.io/badge/MCP-内置%2013%20个工具-6366f1.svg)](#mcp-服务接入claude-desktop--cursor)
 
 ---
 
@@ -17,19 +17,20 @@
 </p>
 
 > **无需 Figma，无需 Headless Chrome，无需 LibreOffice，无需 Python。**
-> 上面全部 5 张作品——领衔的*经济学人* 暖米白白皮书跨页与瑞士包豪斯 A4 美术馆海报，以及 *Nature* 论文多栏组图、*Linear* 暗黑工程基准卡、CAD 工程红线产品蓝图——均已作为**参数化内置模板**直接打包进二进制（`rust-pptx template build`），单个约 **6.5–8.5 MiB** 二进制（Windows x64 为 **7.97 MiB**）在 **~100–350 ms** 内直接编译为**原生可编辑 PPTX + SVG + 2× PNG + 可检索 PDF**。
+> 上面全部 5 张作品——领衔的*经济学人* 暖米白白皮书跨页与瑞士包豪斯 A4 美术馆海报，以及 *Nature* 论文多栏组图、*Linear* 暗黑工程基准卡、CAD 工程红线产品蓝图——均已作为**参数化内置模板**直接打包进二进制（`rust-pptx template build`），单个约 **7–9 MiB** 二进制（Windows x64 为 **8.57 MiB**）在 **~100–350 ms** 内直接编译为**原生可编辑 PPTX + SVG + 2× PNG + 可检索 PDF**。
 
 ---
 
 ## 为什么做这个项目
 
-让大模型用 `python-pptx` 写 PPT 或盲写原始 SVG 时，几乎必然撞上三堵墙：
+让大模型用 `python-pptx` 写 PPT、改已有公司 PPT 或盲写原始 SVG 时，几乎必然撞上四堵墙：
 
 1. **文字动不动溢出、互相重叠**：LLM 不测真实中英文字体宽窄就盲猜坐标；PowerPoint 默认比例行距（`spcPct`）在 Windows / macOS / WPS / LibreOffice 间还会严重漂移。
-2. **箭头穿框、标签压线**：裸写 SVG 没有布局求解器，也没有几何连线与防遮挡检测。
-3. **工具链臃肿沉重**：装 LibreOffice 渲染预览动辄 1.5 GB、每次冷启动数秒；接 Figma Desktop MCP 又必须挂着桌面客户端与登录授权。
+2. **改已有 `.pptx` 极易改炸**：手改 XML 常导致图表缓存与内嵌 `.xlsx` 脱节（双击编辑弹回旧数）、合并单元格 `rowSpan`/`vMerge` 损坏、换图拉伸变形、删动画形状触发 PowerPoint 修复弹窗，或把未改动页面的母版与切换效果全部洗掉。
+3. **箭头穿框、标签压线**：裸写 SVG 没有布局求解器，也没有几何连线与防遮挡检测。
+4. **工具链臃肿沉重**：装 LibreOffice 渲染预览动辄 1.5 GB、每次冷启动数秒；接 Figma Desktop MCP 又必须挂着桌面客户端与登录授权。
 
-`rust-pptx` 用 **「一核四出 + `--critique` / `--auto-patch` 自审自愈闭环」** 彻底替代整条链路：
+`rust-pptx` 用 **「一核四出 + 事务化无损 PPTX 外科编辑 + `--critique` / `--auto-patch` 自审自愈闭环」** 彻底替代整条链路：
 
 <p align="center">
   <img src="docs/assets/critique-before-after.png" alt="--critique 与 --auto-patch 在 16.8ms 内将 7 个排版错误自动修复为 0" width="100%"/>
@@ -43,12 +44,12 @@
 
 | 能力维度 | `rust-pptx` | `python-pptx` + LibreOffice | Figma Desktop MCP | LLM 盲写原始 SVG |
 |---|---|---|---|---|
-| **运行体积** | **~6.5–8.5 MiB 单二进制**（Win64 为 7.97 MiB） | ~1.5 GB（Python + LO + 字体栈） | 桌面重型客户端 + 授权 | 无引擎 |
+| **运行体积** | **~7–9 MiB 单二进制**（Win64 为 8.57 MiB） | ~1.5 GB（Python + LO + 字体栈） | 桌面重型客户端 + 授权 | 无引擎 |
 | **四格式全量导出耗时** | **~100–350 ms**（SVG + 2× PNG + PDF + PPTX） | 3–12 秒（冷启动 LO） | 秒级 + 网络往返 | 无法自检 |
-| **防重叠与自动自愈** | **`--critique`（9 类审计码）+ `--auto-patch`** | 无 | 人工调整 | 无 |
+| **防重叠与自动自愈** | **`--critique`（9 类审计码）+ `--auto-patch` + 局部作用域自愈** | 无 | 人工调整 | 无 |
 | **中英混排精确排版** | `cosmic-text` 显式挂载 + 跨平台字体等价别名 + 缺字报告 | 强依赖系统字体，易漂移 | 仅限本地桌面字体 | 字符宽度全靠猜 |
-| **可编辑 PPTX + 出版 PDF** | 原生 OOXML（底纹、平滑曲线、误差棒、标注层）+ 子集嵌入 PDF | 仅 PPTX（LO 转 PDF 易跑版） | 仅导出 | 仅 SVG |
-| **AI Agent 接入** | **内置 12 个 stdio MCP 工具** + 5 套参数化模板 + JSON Schema | 需自写胶水代码 | 绑定桌面端 | 仅靠 Prompt |
+| **可编辑 PPTX + 手术刀改稿** | 原生 OOXML + **事务化 `rust-pptx edit`**（图表+内嵌 Excel 双同步、合并单元格安全改行、未改页面字节级无损）+ 子集嵌入 PDF | 仅 PPTX（手改 XML 易破坏 Excel/合并格） | 仅导出 | 仅 SVG |
+| **AI Agent 接入** | **内置 13 个 stdio MCP 工具** + 5 套参数化模板 + 4 份冻结 `v1.0.0` Schema | 需自写胶水代码 | 绑定桌面端 | 仅靠 Prompt |
 
 ---
 
@@ -121,9 +122,25 @@ rust-pptx build examples/sample_deck.json \
 - **高密度一页纸 / 看板预设**：传 `--density-preset executive-dense`（或在 JSON 中写 `"constraints": { "preset": "executive_dense" }`，允许 8.5pt 正文、7.5pt 注释、16pt 标题与 25–90% 密度，同时仍严控零重叠与零溢出）或 `academic-figure`，支持单字段覆写。
 - **多格式图片与按需降采样**：原生支持 PNG、JPEG、SVG、纯 Rust **WebP**（有损/无损/透明通道）与 **GIF**，自动转码为 PowerPoint/PDF/SVG 通用资产；默认保留原始无损字节，传 `--max-image-dpi 220`（配可选 `--image-quality`）按显示框抗锯齿面积平均降采样，超大 4K 配图体积可缩减 >95%。
 
-### 5. 对现有 `.pptx` 做诊断、原地修复与增量编辑
+### 5. 对现有 `.pptx` 做无损手术刀式编辑、诊断与原地修复（`v1.0.0`）
+
+`rust-pptx edit` 基于声明式、事务化的 **`PptxEditPlan`**（[pptx-edit-plan.schema.json](schemas/pptx-edit-plan.schema.json)），对任意既有企业模板或 PowerPoint 原生 `.pptx` 执行**局部 XML 手术**——未触及的页面、母版、`<p:timing>` 动画、`<p:transition>` 切换、批注与 `<p:extLst>` 厂商扩展**字节级无损保留**，任一步失败即整体回滚：
 
 ```bash
+# 一条命令完成事务化手术编辑：图表+内嵌 Excel 双同步、合并单元格表格增删改行、
+# WebP/GIF 无变形换图、继承母版主题插入新卡片/页面、安全删节点清理悬空动画、
+# 仅对改动区域执行局部自愈，并输出改动页前后对比 PNG
+rust-pptx edit corp_deck.pptx \
+  --ops edit_plan.json \
+  -o corp_deck.updated.pptx \
+  --auto-fix-scope modified \
+  --diff-dir out/diffs \
+  --report out/edit_report.json \
+  --system-fonts
+
+# 一键无变形换图（自动按 cover/contain 重算 <a:srcRect>，不破坏其它页共享媒体）
+rust-pptx replace-image deck.pptx --slide 0 --shape-name "HeroImage" --image hero.webp --fit cover --max-image-dpi 220 -o out.pptx
+
 # 原地修复既有 PPTX 的文字重叠、溢出、出界与 spcPct 行距膨胀
 rust-pptx fix broken.pptx -o fixed.pptx --system-fonts
 
@@ -138,11 +155,13 @@ rust-pptx clean deck.pptx -o slim.pptx --max-image-dpi 220
 rust-pptx validate slim.pptx --critique --strict --system-fonts
 ```
 
+支持全部 11 类原子操作：`update_text`、`set_bounds`（含旋转与 `z_order` 层级）、`set_style`、`update_table`（单元格改写、克隆样式增行、自动修复 `rowSpan`/`vMerge` 的删行与列宽调整）、`update_chart`（Chart XML + 内嵌 `.xlsx` 双同步）、`replace_image`、`insert_node`（自动继承母版配色字体 + 最大空闲区自动落位）、`insert_slide_from_ir`、`delete_shape`（自动清理 `<p:timing>` 动画悬空引用）、`delete_slide`、`update_notes`（缺备注母版时自动创建并隔离 `theme2.xml`）；选择器支持 `shape_id` / `shape_name` / `placeholder_type` / `text_contains` / `kind` / 嵌套 `group_path`（`<p:grpSp>`）精确命中。
+
 ---
 
 ## MCP 服务接入（Claude Desktop / Cursor）
 
-内置零依赖 stdio JSON-RPC 2.0 MCP Server，直接暴露 **12 个结构化工具**（`get_schemas`、`list_templates`、`build_from_template`、`build_figure`、`critique_figure`、`build_deck`、`critique_deck`、`fix_pptx`、`render_pptx`、`inspect_pptx`、`replace_pptx`、`validate_pptx`）：
+内置零依赖 stdio JSON-RPC 2.0 MCP Server，直接暴露 **13 个结构化工具**（`get_schemas`、`list_templates`、`build_from_template`、`build_figure`、`critique_figure`、`build_deck`、`critique_deck`、`edit_pptx`、`fix_pptx`、`render_pptx`、`inspect_pptx`、`replace_pptx`、`validate_pptx`）：
 
 ```json
 {
@@ -158,7 +177,7 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 *（如已将独立 Rust 二进制加入 `PATH`，可直接写 `"command": "rust-pptx"` 并去掉 `"-y", "rust-pptx"`。）*
 
 - `--root <dir>` 将所有请求路径与资源引用严格限制在沙箱目录内，防止目录穿越与超大载荷攻击。
-- 可通过 `rust-pptx schema --out-dir schemas` 导出 Draft 2020-12 JSON Schema 供 Agent 约束输出；配套 Skill 定义见 [skills/rust-pptx/SKILL.md](skills/rust-pptx/SKILL.md)。
+- 可通过 `rust-pptx schema --out-dir schemas` 导出全部 **4 份冻结 `v1.0.0` Draft 2020-12 JSON Schema**（`layout-ir` / `figure` / `critique-report` / `pptx-edit-plan`）供 Agent 约束输出；配套 Skill 定义见 [skills/rust-pptx/SKILL.md](skills/rust-pptx/SKILL.md)。
 
 ---
 
@@ -176,10 +195,10 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 
 ## 工程质量与实测指标
 
-- **内存安全与零 Panic 纪律**：全仓 `#![forbid(unsafe_code)]`，`src/*.rs` 内 `.unwrap()` / `.expect()` / `unsafe` 均为 **0 处**。
-- **三平台真字体 CI 与发布硬门禁**：**42/42** 测试全通过，Ubuntu CI 安装 Liberation/DejaVu/Noto/Noto-CJK 并强制 `RUST_PPTX_REQUIRE_FONTS=1`（绝不静默跳过字体测试），内置 `schemas/*.json` 逐字节防漂移单测；`.github/workflows/release.yml` 强制三平台 `verify` 门禁全绿后才允许编译发布 GitHub Release 与 npm。
+- **内存安全与零 Panic 纪律**：全仓 `#![forbid(unsafe_code)]`，`src/**/*.rs` 内 `.unwrap()` / `.expect()` / `unsafe` 均为 **0 处**。
+- **高覆盖率与三平台真字体发布硬门禁**：**58/58** 测试全通过，全仓 LLVM 源码覆盖率达 **94.47% 行覆盖 / 91.48% 区域覆盖 / 91.48% 函数覆盖**（26/26 个源码模块全部 >= `91.2%`）；Ubuntu CI 安装 Liberation/DejaVu/Noto/Noto-CJK 并强制 `RUST_PPTX_REQUIRE_FONTS=1`（绝不静默跳过字体测试），内置全部 4 份冻结 `v1.0.0` Schema（`schemas/*.json`）逐字节防漂移单测；`.github/workflows/release.yml` 强制三平台 `verify` 门禁全绿后才允许编译发布 GitHub Release 与 npm。
 - **安全与 Fuzz 压测**：内置 ZIP 炸弹、XXE/DTD、XML 深度、超链接协议白名单与路径穿越防护；16 线程 10,000 轮并发 Fuzz 压测（`2,718 exec/s`）**0 崩溃**。
-- **多端查看器实战加固**：修复 PowerPoint `notesMaster` 共享主题 `0x80070570` 报错、精确 `<a:spcPts>` 防行距膨胀、WPS 表格边距兼容；升级原生 PPTX 表面底纹（`<a:pattFill>`）、平滑曲线/误差棒/暗色主题图表文字/预测带与阈值线对齐叠加层以及 PDF 多层柔化矢量阴影；全部 5 套内置模板以及 WebP（含透明通道）/ GIF / `--max-image-dpi 220` / `clean --max-image-dpi 220` 导出 `.pptx` 均通过 PowerPoint 16.0 COM 打开并出图人工核验零修复提示，全部 `.pdf` 通过中英文 Ctrl+F 检索验证。
+- **多端查看器实战与 PowerPoint 16.0 COM 往返验证**：修复 PowerPoint `notesMaster` 共享主题 `0x80070570` 报错、精确 `<a:spcPts>` 防行距膨胀、WPS 表格边距兼容；全部 5 套内置模板、WebP/GIF/`--max-image-dpi 220` 样例，以及 **5 页 / 150→155 形状 / 12 图表+内嵌 Excel / 覆盖全部 11 类 `EditOp` 的 35-op 极限压测**（对照页 SHA-256 逐字节一致、12 份内嵌 `.xlsx` 双同步、合并单元格锚点删除与行插入、4K→220 DPI 图片体积压缩 98.6%、透明 WebP/GIF 换图、`<p:timing>` 动画安全删形、继承母版插入新卡与新页、新增备注及 `modified` 作用域局部回流）均通过 PowerPoint 16.0 COM 打开并出图核验**零修复提示**，全部 `.pdf` 通过中英文 Ctrl+F 检索验证。
 
 ---
 

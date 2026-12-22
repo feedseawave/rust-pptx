@@ -1,9 +1,9 @@
 [package]
 name = "rust-pptx"
-version = "0.4.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Single-binary Rust layout, self-critique, and export engine for native PPTX, SVG, PNG, and searchable PDF."
+description = "Single-binary Rust layout, self-critique, surgical PPTX editing, and 4-format export engine (PPTX, SVG, PNG, searchable PDF)."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/feedseawave/rust-pptx"
 readme = "README.md"

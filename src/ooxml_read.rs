@@ -34,7 +34,9 @@ pub(crate) const OLE2_MAGIC: &[u8; 8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
 pub enum ReadPptxError {
     #[error(transparent)]
     Security(#[from] SecurityError),
-    #[error("file is an OLE2 Compound Binary container (password-protected/encrypted PPTX or legacy binary .ppt), not an unencrypted OOXML .pptx")]
+    #[error(
+        "file is an OLE2 Compound Binary container (password-protected/encrypted PPTX or legacy binary .ppt), not an unencrypted OOXML .pptx"
+    )]
     EncryptedOrLegacyBinary,
     #[error("ZIP error: {0}")]
     Zip(#[from] zip::result::ZipError),
@@ -229,7 +231,12 @@ impl GroupTransform {
         let sy = self.c.hypot(self.d);
         let w = (ex * sx).abs();
         let h = (ey * sy).abs();
-        let rect = Rect::new((cx - w * 0.5) as f32, (cy - h * 0.5) as f32, w as f32, h as f32);
+        let rect = Rect::new(
+            (cx - w * 0.5) as f32,
+            (cy - h * 0.5) as f32,
+            w as f32,
+            h as f32,
+        );
         // O(2) homomorphism: R(p_rot) * S(p_fh, p_fv) * R(c_rot) * S(c_fh, c_fv)
         // = R(p_rot +/- c_rot) * S(p_fh ^ c_fh, p_fv ^ c_fv).
         let signed_c_rot = if self.flip_h ^ self.flip_v {
@@ -238,7 +245,12 @@ impl GroupTransform {
             child_rot_deg
         };
         let eff_rot = normalize_deg(self.rot_deg + signed_c_rot) as f32;
-        (rect, eff_rot, self.flip_h ^ child_flip_h, self.flip_v ^ child_flip_v)
+        (
+            rect,
+            eff_rot,
+            self.flip_h ^ child_flip_h,
+            self.flip_v ^ child_flip_v,
+        )
     }
 
     /// Compose a nested `<p:grpSp>` or `<p:graphicFrame>` transform onto `self`
@@ -374,8 +386,14 @@ pub fn read_pptx_bytes(
         .descendants()
         .find(|n| n.tag_name().name() == "sldSz")
         .map(|n| {
-            let cx = n.attribute("cx").and_then(|v| v.parse::<i64>().ok()).unwrap_or(12_192_000);
-            let cy = n.attribute("cy").and_then(|v| v.parse::<i64>().ok()).unwrap_or(6_858_000);
+            let cx = n
+                .attribute("cx")
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(12_192_000);
+            let cy = n
+                .attribute("cy")
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(6_858_000);
             (emu_to_pt(cx).max(1.0), emu_to_pt(cy).max(1.0))
         })
         .unwrap_or((960.0, 540.0));
@@ -406,7 +424,8 @@ pub fn read_pptx_bytes(
 
     let mut layouts = Vec::new();
     for p in &parts {
-        if p.starts_with("ppt/slideLayouts/slideLayout") && p.ends_with(".xml")
+        if p.starts_with("ppt/slideLayouts/slideLayout")
+            && p.ends_with(".xml")
             && let Ok(lxml) = read_zip_xml(&mut archive, p, &mut budget)
             && let Ok(ldoc) = parse_doc(&lxml, p)
         {
@@ -448,8 +467,14 @@ pub fn read_pptx_bytes(
     if let Some(bg) = theme_ctx.resolve_scheme("bg1") {
         theme.background = bg;
     }
+    if let Some(bg2) = theme_ctx.resolve_scheme("bg2") {
+        theme.surface = bg2;
+    }
     if let Some(tx) = theme_ctx.resolve_scheme("tx1") {
         theme.text_primary = tx;
+    }
+    if let Some(tx2) = theme_ctx.resolve_scheme("tx2") {
+        theme.text_muted = tx2;
     }
     if let Some(ac) = theme_ctx.resolve_scheme("accent1") {
         theme.accent = ac;
@@ -500,7 +525,11 @@ pub fn read_pptx_bytes(
                 let nxml = read_zip_xml(&mut archive, &np, &mut budget).ok()?;
                 let ndoc = parse_doc(&nxml, &np).ok()?;
                 let txt = extract_notes_text(&ndoc);
-                if txt.trim().is_empty() { None } else { Some(txt) }
+                if txt.trim().is_empty() {
+                    None
+                } else {
+                    Some(txt)
+                }
             } else {
                 None
             }
@@ -837,12 +866,8 @@ fn walk_shape_container<R: Read + Seek>(
             "AlternateContent" => {
                 // Prefer `<mc:Fallback>` when `<mc:Choice>` wraps unsupported extensions (e.g. chartEx),
                 // otherwise walk whichever branch holds supported shape/table/chart/diagram content.
-                let choice = child
-                    .children()
-                    .find(|n| n.tag_name().name() == "Choice");
-                let fallback = child
-                    .children()
-                    .find(|n| n.tag_name().name() == "Fallback");
+                let choice = child.children().find(|n| n.tag_name().name() == "Choice");
+                let fallback = child.children().find(|n| n.tag_name().name() == "Fallback");
                 let choice_supported = choice.is_some_and(|ch| {
                     !ch.descendants().any(|d| d.tag_name().name() == "chartEx")
                         && ch.descendants().any(|d| {
@@ -852,9 +877,7 @@ fn walk_shape_container<R: Read + Seek>(
                             )
                         })
                 });
-                if choice_supported
-                    && let Some(ch) = choice
-                {
+                if choice_supported && let Some(ch) = choice {
                     walk_shape_container(ch, gtf, ctx);
                 } else if let Some(fb) = fallback {
                     walk_shape_container(fb, gtf, ctx);
@@ -871,7 +894,11 @@ fn walk_shape_container<R: Read + Seek>(
     }
 }
 
-fn parse_sp<R: Read + Seek>(sp: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mut SlideParseCtx<'_, '_, R>) {
+fn parse_sp<R: Read + Seek>(
+    sp: XmlNode<'_, '_>,
+    gtf: GroupTransform,
+    ctx: &mut SlideParseCtx<'_, '_, R>,
+) {
     let (id, name, _descr, ph_type) = read_nv_pr(sp, "nvSpPr");
     let Some(sp_pr) = sp.children().find(|n| n.tag_name().name() == "spPr") else {
         return;
@@ -1081,7 +1108,8 @@ fn parse_sp<R: Read + Seek>(sp: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mut 
                                 });
                             }
                         } else if r.tag_name().name() == "AlternateContent"
-                            && let Some(fb) = r.children().find(|n| n.tag_name().name() == "Fallback")
+                            && let Some(fb) =
+                                r.children().find(|n| n.tag_name().name() == "Fallback")
                         {
                             let ft: String = fb
                                 .descendants()
@@ -1244,7 +1272,10 @@ fn parse_sp<R: Read + Seek>(sp: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mut 
             );
             (tm, ih)
         } else {
-            (Default::default(), vec![base_style.size_pt * base_style.line_height; bullet_items.len()])
+            (
+                Default::default(),
+                vec![base_style.size_pt * base_style.line_height; bullet_items.len()],
+            )
         };
         let (tm, ih) = m;
         let style_font_color = if fill.is_some() && base_style.color.is_none() {
@@ -1457,7 +1488,11 @@ fn parse_sp<R: Read + Seek>(sp: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mut 
     });
 }
 
-fn parse_pic<R: Read + Seek>(pic: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mut SlideParseCtx<'_, '_, R>) {
+fn parse_pic<R: Read + Seek>(
+    pic: XmlNode<'_, '_>,
+    gtf: GroupTransform,
+    ctx: &mut SlideParseCtx<'_, '_, R>,
+) {
     let (id, name, descr, _) = read_nv_pr(pic, "nvPicPr");
     let Some(sp_pr) = pic.children().find(|n| n.tag_name().name() == "spPr") else {
         return;
@@ -1479,7 +1514,9 @@ fn parse_pic<R: Read + Seek>(pic: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mu
     else {
         return;
     };
-    let Some(rel) = ctx.srel_map.get(rid) else { return };
+    let Some(rel) = ctx.srel_map.get(rid) else {
+        return;
+    };
     if rel.external {
         return;
     }
@@ -1640,7 +1677,11 @@ fn parse_graphic_frame<R: Read + Seek>(
         let num_cols = col_widths.len().max(
             tr_nodes
                 .iter()
-                .map(|tr| tr.children().filter(|n| n.tag_name().name() == "tc").count())
+                .map(|tr| {
+                    tr.children()
+                        .filter(|n| n.tag_name().name() == "tc")
+                        .count()
+                })
                 .max()
                 .unwrap_or(0),
         );
@@ -1712,8 +1753,7 @@ fn parse_graphic_frame<R: Read + Seek>(
                                         explicit_italic = Some(matches!(i, "1" | "true"));
                                     }
                                     if explicit_fg.is_none()
-                                        && let Some(Fill::Solid(c)) =
-                                            parse_fill(rpr, ctx.theme_ctx)
+                                        && let Some(Fill::Solid(c)) = parse_fill(rpr, ctx.theme_ctx)
                                     {
                                         explicit_fg = Some(c);
                                     }
@@ -1739,8 +1779,8 @@ fn parse_graphic_frame<R: Read + Seek>(
                 let hm = tc.attribute("hMerge") == Some("1");
                 let vm = tc.attribute("vMerge") == Some("1");
                 let tc_pr = tc.children().find(|n| n.tag_name().name() == "tcPr");
-                let explicit_no_fill = tc_pr
-                    .is_some_and(|tp| tp.children().any(|n| n.tag_name().name() == "noFill"));
+                let explicit_no_fill =
+                    tc_pr.is_some_and(|tp| tp.children().any(|n| n.tag_name().name() == "noFill"));
                 let explicit_fill = tc_pr
                     .and_then(|tp| parse_fill(tp, ctx.theme_ctx))
                     .map(|f| HexColor(f.representative_rgba().to_hex()));
@@ -1773,9 +1813,9 @@ fn parse_graphic_frame<R: Read + Seek>(
 
                 let mut borders = styled.as_ref().map(|s| s.borders.clone());
                 if let Some(tp) = tc_pr {
-                    let has_cell_bdr = tp.children().any(|n| {
-                        matches!(n.tag_name().name(), "lnL" | "lnR" | "lnT" | "lnB")
-                    });
+                    let has_cell_bdr = tp
+                        .children()
+                        .any(|n| matches!(n.tag_name().name(), "lnL" | "lnR" | "lnT" | "lnB"));
                     if has_cell_bdr {
                         let cb = borders.get_or_insert_with(CellBorders::default);
                         for (tag, slot) in [
@@ -1795,8 +1835,8 @@ fn parse_graphic_frame<R: Read + Seek>(
                     }
                 }
 
-                let eff_fg = explicit_fg
-                    .or_else(|| styled.as_ref().and_then(|s| s.text_color.clone()));
+                let eff_fg =
+                    explicit_fg.or_else(|| styled.as_ref().and_then(|s| s.text_color.clone()));
                 let eff_bold = explicit_bold.or_else(|| styled.as_ref().and_then(|s| s.bold));
                 let eff_italic = explicit_italic.or_else(|| styled.as_ref().and_then(|s| s.italic));
                 let text_style = if eff_fg.is_some()
@@ -2007,9 +2047,7 @@ fn parse_graphic_frame<R: Read + Seek>(
         }
 
         // Graceful degradation when `drawing*.xml` is missing: extract `<dgm:pt>` text from `data*.xml`.
-        if !rendered_drawing
-            && let Some(ddoc) = dm_doc.as_ref()
-        {
+        if !rendered_drawing && let Some(ddoc) = dm_doc.as_ref() {
             let mut items: Vec<String> = Vec::new();
             for pt in ddoc
                 .descendants()
@@ -2089,7 +2127,11 @@ fn parse_graphic_frame<R: Read + Seek>(
     }
 }
 
-fn parse_cxn<R: Read + Seek>(cxn: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mut SlideParseCtx<'_, '_, R>) {
+fn parse_cxn<R: Read + Seek>(
+    cxn: XmlNode<'_, '_>,
+    gtf: GroupTransform,
+    ctx: &mut SlideParseCtx<'_, '_, R>,
+) {
     let (id, name, _, _) = read_nv_pr(cxn, "nvCxnSpPr");
     let Some(sp_pr) = cxn.children().find(|n| n.tag_name().name() == "spPr") else {
         return;
@@ -2102,18 +2144,20 @@ fn parse_cxn<R: Read + Seek>(cxn: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mu
     let (c_rot, c_fh, c_fv) = read_xfrm_orient(xfrm);
     let (rect, rotation_deg, flip_h, flip_v) = gtf.map_shape(ox, oy, ex, ey, c_rot, c_fh, c_fv);
     let ln_el = sp_pr.children().find(|n| n.tag_name().name() == "ln");
-    let stroke = ln_el.and_then(|ln| parse_stroke(ln, ctx.theme_ctx)).or_else(|| {
-        cxn.children()
-            .find(|n| n.tag_name().name() == "style")
-            .and_then(|st| st.children().find(|n| n.tag_name().name() == "lnRef"))
-            .filter(|lr| lr.attribute("idx").is_some_and(|v| v != "0"))
-            .and_then(|lr| parse_color_node(lr, ctx.theme_ctx))
-            .map(|c| Stroke {
-                color: c,
-                width_pt: 1.0,
-                dashed: false,
-            })
-    });
+    let stroke = ln_el
+        .and_then(|ln| parse_stroke(ln, ctx.theme_ctx))
+        .or_else(|| {
+            cxn.children()
+                .find(|n| n.tag_name().name() == "style")
+                .and_then(|st| st.children().find(|n| n.tag_name().name() == "lnRef"))
+                .filter(|lr| lr.attribute("idx").is_some_and(|v| v != "0"))
+                .and_then(|lr| parse_color_node(lr, ctx.theme_ctx))
+                .map(|c| Stroke {
+                    color: c,
+                    width_pt: 1.0,
+                    dashed: false,
+                })
+        });
     let has_arrow = |tag: &str| {
         ln_el
             .and_then(|ln| ln.children().find(|n| n.tag_name().name() == tag))
@@ -2179,7 +2223,8 @@ fn parse_cxn<R: Read + Seek>(cxn: XmlNode<'_, '_>, gtf: GroupTransform, ctx: &mu
 fn parse_chart_doc(doc: &Document<'_>, theme: &ThemeContext) -> (String, ChartKind, ChartData) {
     let title: String = doc
         .descendants()
-        .find(|n| n.tag_name().name() == "title")
+        .find(|n| n.tag_name().name() == "chart")
+        .and_then(|c| c.children().find(|n| n.tag_name().name() == "title"))
         .map(|t| {
             t.descendants()
                 .filter(|n| matches!(n.tag_name().name(), "t" | "v"))
@@ -2187,20 +2232,43 @@ fn parse_chart_doc(doc: &Document<'_>, theme: &ThemeContext) -> (String, ChartKi
                 .collect::<String>()
         })
         .unwrap_or_default();
-    let has_bar = doc.descendants().any(|n| n.tag_name().name() == "barChart");
-    let has_line = doc.descendants().any(|n| n.tag_name().name() == "lineChart");
+    let bar_el = doc
+        .descendants()
+        .find(|n| matches!(n.tag_name().name(), "barChart" | "bar3DChart"));
+    let has_bar = bar_el.is_some();
+    let is_hbar = bar_el
+        .and_then(|b| b.children().find(|n| n.tag_name().name() == "barDir"))
+        .and_then(|n| n.attribute("val"))
+        == Some("bar");
+    let has_line = doc
+        .descendants()
+        .any(|n| matches!(n.tag_name().name(), "lineChart" | "line3DChart"));
     let kind = if has_bar && has_line {
         ChartKind::Combo
     } else if has_line {
         ChartKind::Line
-    } else if doc.descendants().any(|n| n.tag_name().name() == "areaChart") {
+    } else if doc
+        .descendants()
+        .any(|n| matches!(n.tag_name().name(), "areaChart" | "area3DChart"))
+    {
         ChartKind::Area
-    } else if doc.descendants().any(|n| n.tag_name().name() == "pieChart") {
+    } else if doc
+        .descendants()
+        .any(|n| matches!(n.tag_name().name(), "pieChart" | "pie3DChart"))
+    {
         ChartKind::Pie
-    } else if doc.descendants().any(|n| n.tag_name().name() == "doughnutChart") {
+    } else if doc
+        .descendants()
+        .any(|n| n.tag_name().name() == "doughnutChart")
+    {
         ChartKind::Doughnut
-    } else if doc.descendants().any(|n| n.tag_name().name() == "scatterChart") {
+    } else if doc
+        .descendants()
+        .any(|n| n.tag_name().name() == "scatterChart")
+    {
         ChartKind::Scatter
+    } else if is_hbar {
+        ChartKind::HorizontalBar
     } else {
         ChartKind::Bar
     };
@@ -2323,7 +2391,10 @@ fn read_indexed_numbers(node: XmlNode<'_, '_>) -> Vec<f64> {
 }
 
 fn parse_theme(doc: &Document<'_>, ctx: &mut ThemeContext) {
-    if let Some(cs) = doc.descendants().find(|n| n.tag_name().name() == "clrScheme") {
+    if let Some(cs) = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "clrScheme")
+    {
         for child in cs.children().filter(|n| n.is_element()) {
             let key = child.tag_name().name().to_string();
             if let Some(srgb) = child.children().find(|n| n.tag_name().name() == "srgbClr")
@@ -2338,7 +2409,10 @@ fn parse_theme(doc: &Document<'_>, ctx: &mut ThemeContext) {
             }
         }
     }
-    if let Some(maj) = doc.descendants().find(|n| n.tag_name().name() == "majorFont") {
+    if let Some(maj) = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "majorFont")
+    {
         if let Some(v) = maj
             .children()
             .find(|n| n.tag_name().name() == "latin")
@@ -2354,7 +2428,10 @@ fn parse_theme(doc: &Document<'_>, ctx: &mut ThemeContext) {
             ctx.major_ea = v.to_string();
         }
     }
-    if let Some(min) = doc.descendants().find(|n| n.tag_name().name() == "minorFont") {
+    if let Some(min) = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "minorFont")
+    {
         if let Some(v) = min
             .children()
             .find(|n| n.tag_name().name() == "latin")
@@ -2376,10 +2453,16 @@ pub(crate) fn parse_fill(parent: XmlNode<'_, '_>, theme: &ThemeContext) -> Optio
     if parent.children().any(|n| n.tag_name().name() == "noFill") {
         return None;
     }
-    if let Some(sf) = parent.children().find(|n| n.tag_name().name() == "solidFill") {
+    if let Some(sf) = parent
+        .children()
+        .find(|n| n.tag_name().name() == "solidFill")
+    {
         return parse_color_node(sf, theme).map(Fill::Solid);
     }
-    if let Some(gf) = parent.children().find(|n| n.tag_name().name() == "gradFill") {
+    if let Some(gf) = parent
+        .children()
+        .find(|n| n.tag_name().name() == "gradFill")
+    {
         let mut stops = Vec::new();
         if let Some(lst) = gf.children().find(|n| n.tag_name().name() == "gsLst") {
             for gs in lst.children().filter(|n| n.tag_name().name() == "gs") {
@@ -2413,17 +2496,23 @@ pub(crate) fn parse_fill(parent: XmlNode<'_, '_>, theme: &ThemeContext) -> Optio
 }
 
 pub(crate) fn parse_color_node(parent: XmlNode<'_, '_>, theme: &ThemeContext) -> Option<HexColor> {
-    let (base, el) = if let Some(sr) = parent.children().find(|n| n.tag_name().name() == "srgbClr") {
+    let (base, el) = if let Some(sr) = parent.children().find(|n| n.tag_name().name() == "srgbClr")
+    {
         let v = sr.attribute("val")?;
         (HexColor(format!("#{v}")), sr)
-    } else if let Some(sc) = parent.children().find(|n| n.tag_name().name() == "schemeClr") {
+    } else if let Some(sc) = parent
+        .children()
+        .find(|n| n.tag_name().name() == "schemeClr")
+    {
         let v = sc.attribute("val")?;
         (theme.resolve_scheme(v)?, sc)
     } else if let Some(pc) = parent.children().find(|n| n.tag_name().name() == "prstClr") {
         let v = pc.attribute("val")?;
         (HexColor::from(preset_color_hex(v)?), pc)
     } else {
-        let sr = parent.children().find(|n| n.tag_name().name() == "scrgbClr")?;
+        let sr = parent
+            .children()
+            .find(|n| n.tag_name().name() == "scrgbClr")?;
         let parse_pct = |k: &str| {
             sr.attribute(k)
                 .and_then(|v| v.parse::<f32>().ok())
@@ -2697,7 +2786,11 @@ fn hsl_to_rgb(h: f32, s: f32, l: f32) -> (f32, f32, f32) {
     if s < 1e-6 {
         return (l, l, l);
     }
-    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
     let p = 2.0 * l - q;
     let hue = |mut t: f32| {
         if t < 0.0 {
@@ -2752,7 +2845,9 @@ fn read_nv_pr(el: XmlNode<'_, '_>, nv_tag: &str) -> (u32, String, Option<String>
         .find(|n| n.tag_name().name() == "cNvPr")
         .map(|c| {
             (
-                c.attribute("id").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0),
+                c.attribute("id")
+                    .and_then(|v| v.parse::<u32>().ok())
+                    .unwrap_or(0),
                 c.attribute("name").unwrap_or("").to_string(),
                 c.attribute("descr").map(str::to_string),
             )
@@ -2780,19 +2875,33 @@ fn read_ext(xfrm: XmlNode<'_, '_>) -> (f64, f64) {
 }
 
 fn read_xy_node(n: XmlNode<'_, '_>) -> (f64, f64) {
-    let x = n.attribute("x").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
-    let y = n.attribute("y").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    let x = n
+        .attribute("x")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(0);
+    let y = n
+        .attribute("y")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(0);
     (x as f64 / 12_700.0, y as f64 / 12_700.0)
 }
 
 fn read_cxcy_node(n: XmlNode<'_, '_>) -> (f64, f64) {
-    let cx = n.attribute("cx").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
-    let cy = n.attribute("cy").and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+    let cx = n
+        .attribute("cx")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(0);
+    let cy = n
+        .attribute("cy")
+        .and_then(|v| v.parse::<i64>().ok())
+        .unwrap_or(0);
     (cx as f64 / 12_700.0, cy as f64 / 12_700.0)
 }
 
 fn attr_local<'a>(n: XmlNode<'a, '_>, local: &str) -> Option<&'a str> {
-    n.attributes().find(|a| a.name() == local).map(|a| a.value())
+    n.attributes()
+        .find(|a| a.name() == local)
+        .map(|a| a.value())
 }
 
 fn attr_ns_id<'a>(n: XmlNode<'a, '_>) -> Option<&'a str> {
@@ -2870,9 +2979,11 @@ pub(crate) fn parse_rels(xml: &str, part: &str) -> Result<Vec<ParsedRel>, ReadPp
         .descendants()
         .filter(|n| n.tag_name().name() == "Relationship")
     {
-        if let (Some(id), Some(ty), Some(target)) =
-            (n.attribute("Id"), n.attribute("Type"), n.attribute("Target"))
-        {
+        if let (Some(id), Some(ty), Some(target)) = (
+            n.attribute("Id"),
+            n.attribute("Type"),
+            n.attribute("Target"),
+        ) {
             out.push(ParsedRel {
                 id: id.to_string(),
                 rel_type: ty.to_string(),

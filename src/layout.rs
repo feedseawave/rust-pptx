@@ -272,7 +272,11 @@ pub(crate) fn resolve_runs_contrast<'a>(
         }
     }
 
-    (first_fg.unwrap_or_else(|| fallback_fg.clone()), extra, min_sz)
+    (
+        first_fg.unwrap_or_else(|| fallback_fg.clone()),
+        extra,
+        min_sz,
+    )
 }
 
 /// Measured intrinsic text size vs allocated slot box (single source of truth for overflow/contrast).
@@ -355,7 +359,10 @@ struct RegisteredNode<'a> {
 }
 
 /// Convenience layout entry point when no external image/SVG files are referenced.
-pub fn layout_deck(deck: &Deck, measurer: &mut dyn TextMeasurer) -> Result<ResolvedDeck, LayoutError> {
+pub fn layout_deck(
+    deck: &Deck,
+    measurer: &mut dyn TextMeasurer,
+) -> Result<ResolvedDeck, LayoutError> {
     let mut assets = AssetStore::new();
     layout_deck_with_assets(deck, measurer, &mut assets, &LayoutOptions::default())
 }
@@ -421,7 +428,11 @@ fn preload_deck_assets(
     assets: &mut AssetStore,
     opts: &LayoutOptions,
 ) -> Result<(), LayoutError> {
-    fn visit(node: &Node, assets: &mut AssetStore, opts: &LayoutOptions) -> Result<(), LayoutError> {
+    fn visit(
+        node: &Node,
+        assets: &mut AssetStore,
+        opts: &LayoutOptions,
+    ) -> Result<(), LayoutError> {
         match &node.kind {
             NodeKind::Container { children, .. } | NodeKind::Cards { children, .. } => {
                 for c in children {
@@ -582,7 +593,8 @@ fn layout_slide_inner(
     };
     tree.compute_layout_with_measure(canvas_root, available, |input, _id, ctx, _style| {
         if input.run_mode == RunMode::PerformLayout
-            && let (Some(w), Some(h)) = (input.known_dimensions.width, input.known_dimensions.height)
+            && let (Some(w), Some(h)) =
+                (input.known_dimensions.width, input.known_dimensions.height)
         {
             return LayoutOutput::from_outer_size(Size {
                 width: w,
@@ -611,7 +623,12 @@ fn layout_slide_inner(
             gy += l.location.y;
         }
         let l = tree.layout(reg.taffy_id)?;
-        let rect = Rect::new(gx + l.location.x, gy + l.location.y, l.size.width, l.size.height);
+        let rect = Rect::new(
+            gx + l.location.x,
+            gy + l.location.y,
+            l.size.width,
+            l.size.height,
+        );
         let content_rect = reg.effective_style.padding.inset_rect(rect);
 
         let (content, text_slots) = finalize_node_content(
@@ -626,7 +643,8 @@ fn layout_slide_inner(
             parity_buf,
         );
 
-        let visual_rect = compute_visual_rect(rect, &text_slots, reg.node.constraints.clip_overflow);
+        let visual_rect =
+            compute_visual_rect(rect, &text_slots, reg.node.constraints.clip_overflow);
 
         resolved_nodes.push(ResolvedNode {
             id: reg.node.id.clone(),
@@ -685,9 +703,23 @@ fn layout_slide_inner(
         let text = expand_tokens(footer_tpl, slide_num, total_slides);
         let mut ts = theme.typography.caption.clone();
         ts.size_pt = ts.size_pt.min(10.0);
-        let m = measurer.measure_text(&text, &ts, theme, Some(safe_rect.width * 0.7), true, Some((&slide.id, "__footer")));
+        let m = measurer.measure_text(
+            &text,
+            &ts,
+            theme,
+            Some(safe_rect.width * 0.7),
+            true,
+            Some((&slide.id, "__footer")),
+        );
         let rect = Rect::new(safe_rect.x, chrome_y, safe_rect.width * 0.7, 16.0);
-        resolved_nodes.push(make_chrome_node("__footer", tree_counter, rect, text, ts, m));
+        resolved_nodes.push(make_chrome_node(
+            "__footer",
+            tree_counter,
+            rect,
+            text,
+            ts,
+            m,
+        ));
         tree_counter += 1;
     }
     if slide.show_slide_number {
@@ -695,9 +727,23 @@ fn layout_slide_inner(
         let mut ts = theme.typography.caption.clone();
         ts.size_pt = ts.size_pt.min(10.0);
         ts.align = TextAlign::Right;
-        let m = measurer.measure_text(&text, &ts, theme, Some(100.0), true, Some((&slide.id, "__slide_number")));
+        let m = measurer.measure_text(
+            &text,
+            &ts,
+            theme,
+            Some(100.0),
+            true,
+            Some((&slide.id, "__slide_number")),
+        );
         let rect = Rect::new(safe_rect.right() - 100.0, chrome_y, 100.0, 16.0);
-        resolved_nodes.push(make_chrome_node("__slide_number", tree_counter, rect, text, ts, m));
+        resolved_nodes.push(make_chrome_node(
+            "__slide_number",
+            tree_counter,
+            rect,
+            text,
+            ts,
+            m,
+        ));
     }
 
     // Stable sort by (z_index, tree_order) for consistent PNG paint order & OOXML `<p:spTree>` order.
@@ -823,7 +869,8 @@ fn build_node<'a>(
     let tree_order = *ctx.tree_counter;
     *ctx.tree_counter += 1;
 
-    let effective_style = merge_card_style(&node.style, inherited_card_style, &node.kind, ctx.theme);
+    let effective_style =
+        merge_card_style(&node.style, inherited_card_style, &node.kind, ctx.theme);
     let is_absolute = matches!(node.placement, Placement::Absolute { .. });
     let has_fixed_height =
         !matches!(node.height, Dim::Auto) || node.constraints.max_height.is_some();
@@ -900,9 +947,14 @@ fn build_node<'a>(
             child_taffy_anc.push(placeholder);
             let mut child_ids = Vec::new();
             for ch in children {
-                if let Some(cid) =
-                    build_node(ctx, ch, Some(&node.id), &next_ancestors, &child_taffy_anc, None)?
-                {
+                if let Some(cid) = build_node(
+                    ctx,
+                    ch,
+                    Some(&node.id),
+                    &next_ancestors,
+                    &child_taffy_anc,
+                    None,
+                )? {
                     child_ids.push(cid);
                 }
             }
@@ -1022,7 +1074,8 @@ fn build_node<'a>(
                 TextStyle::merged_over(cell_text_style.as_ref(), &ctx.theme.typography.table_cell);
             let cp = cell_padding.unwrap_or_else(|| Edges::hv(10.0, 7.0));
             let col_count = table_col_count(columns, headers, rows);
-            let resolved_rows = normalize_table_rows(rows, col_count, ctx.slide_num, ctx.total_slides);
+            let resolved_rows =
+                normalize_table_rows(rows, col_count, ctx.slide_num, ctx.total_slides);
             ctx.tree.new_leaf_with_context(
                 style,
                 LeafContext::Table {
@@ -1065,9 +1118,9 @@ fn build_node<'a>(
             svg_path,
             ..
         } => {
-            let ts = label
-                .as_ref()
-                .map(|_| TextStyle::merged_over(text_style.as_ref(), &ctx.theme.typography.caption));
+            let ts = label.as_ref().map(|_| {
+                TextStyle::merged_over(text_style.as_ref(), &ctx.theme.typography.caption)
+            });
             let (iw, ih) = svg_path
                 .as_deref()
                 .and_then(|k| ctx.assets.get(k))
@@ -1220,7 +1273,8 @@ fn measure_leaf(
             has_data,
             padding,
         } => {
-            let min_w = inner_max_w(*padding).unwrap_or(if title.is_empty() { 240.0 } else { 300.0 });
+            let min_w =
+                inner_max_w(*padding).unwrap_or(if title.is_empty() { 240.0 } else { 300.0 });
             let min_h = if *has_data { 180.0 } else { 150.0 };
             (min_w, min_h, *padding)
         }
@@ -1235,7 +1289,11 @@ fn measure_leaf(
                 let m = measurer.measure_text(text, ts, theme, inner_max_w(*padding), false, None);
                 (m.width_pt, m.height_pt, *padding)
             } else if *intrinsic_w > 0 && *intrinsic_h > 0 {
-                ((*intrinsic_w as f32).min(200.0), (*intrinsic_h as f32).min(200.0), *padding)
+                (
+                    (*intrinsic_w as f32).min(200.0),
+                    (*intrinsic_h as f32).min(200.0),
+                    *padding,
+                )
             } else {
                 (0.0, 0.0, *padding)
             }
@@ -1311,7 +1369,10 @@ fn finalize_node_content(
                 measurer.measure_runs(&runs_exp, &ts, theme, max_w, true, ctx)
             };
             let parity = probe_parity_text(measurer, &text_exp, &runs_exp, &ts, m.height_pt);
-            let base_fg = ts.color.clone().unwrap_or_else(|| theme.text_primary.clone());
+            let base_fg = ts
+                .color
+                .clone()
+                .unwrap_or_else(|| theme.text_primary.clone());
             let (fg, extra_fg_samples, min_run_size_pt) =
                 resolve_runs_contrast(&runs_exp, &ts, &base_fg);
             slots.push(MeasuredTextSlot {
@@ -1395,7 +1456,10 @@ fn finalize_node_content(
                 measurer.measure_runs(&runs_exp, &ts, theme, max_w, true, ctx)
             };
             let parity = probe_parity_text(measurer, &text_exp, &runs_exp, &ts, m.height_pt);
-            let base_fg = ts.color.clone().unwrap_or_else(|| theme.text_primary.clone());
+            let base_fg = ts
+                .color
+                .clone()
+                .unwrap_or_else(|| theme.text_primary.clone());
             let (fg, extra_fg_samples, min_run_size_pt) =
                 resolve_runs_contrast(&runs_exp, &ts, &base_fg);
             slots.push(MeasuredTextSlot {
@@ -1443,32 +1507,41 @@ fn finalize_node_content(
                 true,
                 ctx,
             );
-            let parity = if reg.has_fixed_height && parity_buf > 0.0 && m.height_pt <= content_rect.height {
-                if let Some(w) = max_w {
-                    let narrow = (w * (1.0 - parity_buf)).max(1.0);
-                    let (pm, _) = measure_bullet_list(
-                        measurer,
-                        &items_exp,
-                        *marker,
-                        *item_gap_pt,
-                        *indent_pt,
-                        &ts,
-                        theme,
-                        Some(narrow),
-                        false,
-                        None,
-                    );
-                    (pm.height_pt - content_rect.height).max(0.0)
+            let parity =
+                if reg.has_fixed_height && parity_buf > 0.0 && m.height_pt <= content_rect.height {
+                    if let Some(w) = max_w {
+                        let narrow = (w * (1.0 - parity_buf)).max(1.0);
+                        let (pm, _) = measure_bullet_list(
+                            measurer,
+                            &items_exp,
+                            *marker,
+                            *item_gap_pt,
+                            *indent_pt,
+                            &ts,
+                            theme,
+                            Some(narrow),
+                            false,
+                            None,
+                        );
+                        (pm.height_pt - content_rect.height).max(0.0)
+                    } else {
+                        0.0
+                    }
                 } else {
                     0.0
-                }
-            } else {
-                0.0
-            };
-            let base_fg = ts.color.clone().unwrap_or_else(|| theme.text_primary.clone());
-            let all_rich = !items_exp.is_empty() && items_exp.iter().all(|it| !it.runs().is_empty());
+                };
+            let base_fg = ts
+                .color
+                .clone()
+                .unwrap_or_else(|| theme.text_primary.clone());
+            let all_rich =
+                !items_exp.is_empty() && items_exp.iter().all(|it| !it.runs().is_empty());
             let (fg, extra_fg_samples, min_run_size_pt) = if all_rich {
-                resolve_runs_contrast(items_exp.iter().flat_map(|it| it.runs().iter()), &ts, &base_fg)
+                resolve_runs_contrast(
+                    items_exp.iter().flat_map(|it| it.runs().iter()),
+                    &ts,
+                    &base_fg,
+                )
             } else {
                 let (rfg, mut extra, min_sz) = resolve_runs_contrast(
                     items_exp.iter().flat_map(|it| it.runs().iter()),
@@ -1523,12 +1596,9 @@ fn finalize_node_content(
             cell_padding,
             grid_lines,
         } => {
-            let hs = TextStyle::merged_over(
-                header_text_style.as_ref(),
-                &theme.typography.table_header,
-            );
-            let cs =
-                TextStyle::merged_over(cell_text_style.as_ref(), &theme.typography.table_cell);
+            let hs =
+                TextStyle::merged_over(header_text_style.as_ref(), &theme.typography.table_header);
+            let cs = TextStyle::merged_over(cell_text_style.as_ref(), &theme.typography.table_cell);
             let cp = cell_padding.unwrap_or_else(|| Edges::hv(10.0, 7.0));
             let col_count = table_col_count(columns, headers, rows);
             let resolved_rows = normalize_table_rows(rows, col_count, slide_num, total_slides);
@@ -1559,7 +1629,10 @@ fn finalize_node_content(
                 .collect();
 
             let total_table_h: f32 = row_heights.iter().sum();
-            let header_fg = hs.color.clone().unwrap_or_else(|| theme.text_primary.clone());
+            let header_fg = hs
+                .color
+                .clone()
+                .unwrap_or_else(|| theme.text_primary.clone());
             if !headers_exp.is_empty() {
                 let hh = row_heights.first().copied().unwrap_or(0.0);
                 slots.push(MeasuredTextSlot {
@@ -1586,7 +1659,10 @@ fn finalize_node_content(
                 });
             }
             if !resolved_rows.is_empty() {
-                let cell_fg = cs.color.clone().unwrap_or_else(|| theme.text_primary.clone());
+                let cell_fg = cs
+                    .color
+                    .clone()
+                    .unwrap_or_else(|| theme.text_primary.clone());
                 let row_y = content_rect.y
                     + if headers_exp.is_empty() {
                         0.0
@@ -1597,6 +1673,25 @@ fn finalize_node_content(
                     .get(usize::from(!headers_exp.is_empty()))
                     .copied()
                     .unwrap_or(0.0);
+                let default_even_bg = match grid_lines {
+                    crate::ir::TableGridMode::All => Some(theme.surface.clone()),
+                    _ => None,
+                };
+                let cell_local_bg = resolved_rows
+                    .first()
+                    .and_then(|r| {
+                        r.iter()
+                            .find(|c| {
+                                !c.h_merge
+                                    && !c.v_merge
+                                    && c.text_style
+                                        .as_ref()
+                                        .and_then(|ts| ts.color.as_ref())
+                                        .is_none()
+                            })
+                            .and_then(|c| c.fill.clone().or_else(|| default_even_bg.clone()))
+                    })
+                    .or(default_even_bg);
                 slots.push(MeasuredTextSlot {
                     role: "table_cell".to_string(),
                     style: cs.clone(),
@@ -1617,7 +1712,7 @@ fn finalize_node_content(
                     effective_fg: cell_fg,
                     extra_fg_samples: Vec::new(),
                     min_run_size_pt: None,
-                    local_bg: Some(theme.surface.clone()),
+                    local_bg: cell_local_bg,
                 });
             }
 
@@ -1670,14 +1765,29 @@ fn finalize_node_content(
             let ts = theme.typography.card_title.clone();
             let _ = measurer.measure_text(&title_exp, &ts, theme, max_w, true, ctx);
             if let Some(cap) = caption {
-                let _ = measurer.measure_text(cap, &theme.typography.caption, theme, max_w, true, ctx);
+                let _ =
+                    measurer.measure_text(cap, &theme.typography.caption, theme, max_w, true, ctx);
             }
             if let Some(d) = data {
                 for cat in &d.categories {
-                    let _ = measurer.measure_text(cat, &theme.typography.caption, theme, None, true, ctx);
+                    let _ = measurer.measure_text(
+                        cat,
+                        &theme.typography.caption,
+                        theme,
+                        None,
+                        true,
+                        ctx,
+                    );
                 }
                 for s in &d.series {
-                    let _ = measurer.measure_text(&s.name, &theme.typography.caption, theme, None, true, ctx);
+                    let _ = measurer.measure_text(
+                        &s.name,
+                        &theme.typography.caption,
+                        theme,
+                        None,
+                        true,
+                        ctx,
+                    );
                 }
             }
             ResolvedContent::ChartSlot {
@@ -1705,7 +1815,10 @@ fn finalize_node_content(
                 let ts = TextStyle::merged_over(text_style.as_ref(), &theme.typography.caption);
                 let m = measurer.measure_text(text, &ts, theme, max_w, true, ctx);
                 let parity = probe_parity_text(measurer, text, &[], &ts, m.height_pt);
-                let fg = ts.color.clone().unwrap_or_else(|| theme.text_primary.clone());
+                let fg = ts
+                    .color
+                    .clone()
+                    .unwrap_or_else(|| theme.text_primary.clone());
                 slots.push(MeasuredTextSlot {
                     role: "badge".to_string(),
                     style: ts.clone(),
@@ -1926,7 +2039,12 @@ pub fn resolve_table_columns(
     let mut fixed_sum = 0.0f32;
     let mut fr_sum = 0.0f32;
     let tracks: Vec<TrackSize> = (0..col_count)
-        .map(|i| columns.get(i).map(|c| c.width).unwrap_or(TrackSize::Fr(1.0)))
+        .map(|i| {
+            columns
+                .get(i)
+                .map(|c| c.width)
+                .unwrap_or(TrackSize::Fr(1.0))
+        })
         .collect();
     for t in &tracks {
         match *t {
@@ -1977,7 +2095,14 @@ fn compute_table_row_heights(
         for (i, text) in headers.iter().enumerate() {
             let cw = col_widths.get(i).copied().unwrap_or(80.0);
             let inner = (cw - cell_padding.horizontal()).max(8.0);
-            let m = measurer.measure_text(text, header_style, theme, Some(inner), record_usage, context);
+            let m = measurer.measure_text(
+                text,
+                header_style,
+                theme,
+                Some(inner),
+                record_usage,
+                context,
+            );
             h = h.max(m.height_pt + cell_padding.vertical());
         }
         heights.push(h);
@@ -1994,7 +2119,8 @@ fn compute_table_row_heights(
             let cw = if span_w > 0.0 { span_w } else { 80.0 };
             let inner = (cw - cell_padding.horizontal()).max(8.0);
             let st = TextStyle::merged_over(cell.text_style.as_ref(), cell_style);
-            let m = measurer.measure_text(&cell.text, &st, theme, Some(inner), record_usage, context);
+            let m =
+                measurer.measure_text(&cell.text, &st, theme, Some(inner), record_usage, context);
             h = h.max(m.height_pt + cell_padding.vertical());
         }
         heights.push(h);
@@ -2011,7 +2137,8 @@ fn compute_table_row_heights(
                 .sum();
             let inner = (span_w - cell_padding.horizontal()).max(8.0);
             let st = TextStyle::merged_over(cell.text_style.as_ref(), cell_style);
-            let m = measurer.measure_text(&cell.text, &st, theme, Some(inner), record_usage, context);
+            let m =
+                measurer.measure_text(&cell.text, &st, theme, Some(inner), record_usage, context);
             let needed = m.height_pt + cell_padding.vertical();
             let rs = cell.row_span as usize;
             let cur: f32 = (0..rs)

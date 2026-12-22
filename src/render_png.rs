@@ -5,17 +5,21 @@ use crate::assets::{
 use crate::charts::render_chart_data;
 use crate::connectors::{ArrowGraphic, ConnectorSegment, ResolvedConnector, build_arrow_graphic};
 use crate::critique::{CritiqueIssue, CritiqueReport, IssueDetail, OverflowAxis, SlideEdge};
+use crate::draw_common::{
+    BulletMarkerDraw, TableBorderDraw, build_chart_placeholder_plan, build_decor_shape_ops,
+    build_rounded_rect_ops, build_table_draw_plan, build_wireframe_chrome, decor_corner_radius,
+    is_open_brace, layout_bullet_items, path_ops_to_skia, resolve_decor_line,
+    resolve_effective_stroke,
+};
 use crate::ir::{
-    BulletMarker, Canvas, CellBorders, ChartKind, CustomPath, CustomSubpath, DecorShape, Fill,
-    HexColor, ImageFit, PathOp, Rect, Rgba, Stroke, SurfacePattern, TableGridMode, TextAlign,
-    TextRun, TextStyle, Theme, VerticalAlign,
+    Canvas, CellBorders, CustomPath, CustomSubpath, DecorShape, Fill, HexColor, ImageFit, Rect,
+    Rgba, Stroke, SurfacePattern, TextAlign, TextRun, TextStyle, Theme, VerticalAlign,
 };
 use crate::layout::{ResolvedContent, ResolvedDeck, ResolvedNode, ResolvedSlide};
 use crate::measure::CosmicMeasurer;
 use crate::security::{MAX_IMAGE_DIM, MAX_IMAGE_PIXELS, write_file_atomic};
 use cosmic_text::Color as CosmicColor;
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, TAU};
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -163,10 +167,23 @@ pub fn render_slide_pixmap(
     items.sort_by_key(|&(z, kind, idx)| (z, kind, idx));
     for (_, kind, idx) in items {
         if kind == 0 {
+            let chart_th;
+            let eff_theme = if matches!(slide.nodes[idx].content, ResolvedContent::ChartSlot { .. })
+            {
+                chart_th = crate::charts::chart_theme_for_node(
+                    theme,
+                    Some(&slide.background),
+                    &slide.nodes,
+                    idx,
+                );
+                &chart_th
+            } else {
+                theme
+            };
             draw_node(
                 &mut pixmap,
                 &slide.nodes[idx],
-                theme,
+                eff_theme,
                 measurer,
                 assets,
                 decoded_cache,
@@ -182,7 +199,12 @@ pub fn render_slide_pixmap(
             &mut pixmap,
             slide.safe_rect,
             0.0,
-            Rgba { r: 14, g: 165, b: 233, a: 160 },
+            Rgba {
+                r: 14,
+                g: 165,
+                b: 233,
+                a: 160,
+            },
             1.0,
             true,
             scale,
@@ -281,7 +303,9 @@ pub fn render_deck_pngs(
                     }
                     let res = encode_png(&pm, fast_png, quantize_png)
                         .map_err(RenderError::from)
-                        .and_then(|bytes| write_file_atomic(&path, &bytes).map_err(RenderError::from));
+                        .and_then(|bytes| {
+                            write_file_atomic(&path, &bytes).map_err(RenderError::from)
+                        });
                     if let Err(e) = res
                         && let Ok(mut g) = err_ref.lock()
                         && g.is_none()
@@ -376,7 +400,12 @@ pub fn render_thumbnail_grid(
     let mut decoded_cache = HashMap::new();
     let mut label_style = resolved.theme.typography.caption.clone();
     label_style.size_pt = 11.0;
-    let label_fg = Rgba { r: 30, g: 41, b: 59, a: 255 };
+    let label_fg = Rgba {
+        r: 30,
+        g: 41,
+        b: 59,
+        a: 255,
+    };
 
     for (i, slide) in resolved.slides.iter().enumerate() {
         let col = (i % cols) as u32;
@@ -388,7 +417,12 @@ pub fn render_thumbnail_grid(
         fill_solid_rect(
             &mut sheet,
             Rect::new((x + 2) as f32, (y + 3) as f32, tw as f32, th as f32),
-            Rgba { r: 15, g: 23, b: 42, a: 36 },
+            Rgba {
+                r: 15,
+                g: 23,
+                b: 42,
+                a: 36,
+            },
             1.0,
         );
         let pm = render_slide_pixmap(
@@ -413,7 +447,12 @@ pub fn render_thumbnail_grid(
             &mut sheet,
             Rect::new(x as f32, y as f32, tw as f32, th as f32),
             0.0,
-            Rgba { r: 148, g: 163, b: 184, a: 255 },
+            Rgba {
+                r: 148,
+                g: 163,
+                b: 184,
+                a: 255,
+            },
             1.0,
             false,
             1.0,
@@ -428,7 +467,12 @@ pub fn render_thumbnail_grid(
             &[],
             &label_style,
             &resolved.theme,
-            Rect::new(x as f32, (y + th + 4) as f32, tw as f32, (label_h - 4) as f32),
+            Rect::new(
+                x as f32,
+                (y + th + 4) as f32,
+                tw as f32,
+                (label_h - 4) as f32,
+            ),
             label_fg,
             measurer,
             1.0,
@@ -442,7 +486,13 @@ pub fn render_thumbnail_grid(
 fn fill_background(pixmap: &mut Pixmap, rect: Rect, fill: &Fill, opacity: f32, scale: f32) {
     if let Some(path) = build_rounded_rect(rect, 0.0, scale) {
         let paint = make_fill_paint(fill, rect, opacity, scale);
-        pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        pixmap.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
     }
 }
 
@@ -484,40 +534,15 @@ fn draw_node(
             ..
         } = &node.content
     {
-        let (color, width, dashed) = if let Some(st) = &node.style.stroke {
-            (
-                st.color.to_rgba_lossy().with_opacity(opacity),
-                st.width_pt,
-                st.dashed,
-            )
-        } else if let Some(fill) = &node.style.fill {
-            (
-                fill.representative_rgba().with_opacity(opacity),
-                if *shape == DecorShape::LineH {
-                    node.rect.height.max(1.0)
-                } else {
-                    node.rect.width.max(1.0)
-                },
-                false,
-            )
-        } else {
-            (theme.border.to_rgba_lossy().with_opacity(opacity), 1.0, false)
-        };
+        let line = resolve_decor_line(*shape, node.rect, &node.style, theme, opacity);
         let mut pb = PathBuilder::new();
-        if *shape == DecorShape::LineH {
-            let y = (node.rect.y + node.rect.height * 0.5) * scale;
-            pb.move_to(node.rect.x * scale, y);
-            pb.line_to(node.rect.right() * scale, y);
-        } else {
-            let x = (node.rect.x + node.rect.width * 0.5) * scale;
-            pb.move_to(x, node.rect.y * scale);
-            pb.line_to(x, node.rect.bottom() * scale);
-        }
+        pb.move_to(line.x0 * scale, line.y0 * scale);
+        pb.line_to(line.x1 * scale, line.y1 * scale);
         if let Some(path) = pb.finish() {
-            let paint = make_solid_paint(color);
+            let paint = make_solid_paint(line.color);
             let stroke = SkiaStroke {
-                width: (width * scale).max(1.0),
-                dash: if dashed {
+                width: (line.width_pt * scale).max(1.0),
+                dash: if line.dashed {
                     StrokeDash::new(vec![5.0 * scale, 4.0 * scale], 0.0)
                 } else {
                     None
@@ -533,26 +558,16 @@ fn draw_node(
         ResolvedContent::Decor { shape, .. } => *shape,
         _ => DecorShape::Rect,
     };
-    let radius = match decor_shape {
-        DecorShape::Pill => (node.rect.height * 0.5).max(node.style.radius_pt),
-        DecorShape::RoundRect if node.style.radius_pt <= 0.0 => 8.0,
-        DecorShape::BrowserFrame if node.style.radius_pt <= 0.0 => 8.0,
-        DecorShape::PhoneFrame if node.style.radius_pt <= 0.0 => 22.0,
-        _ => node.style.radius_pt,
-    };
-    let is_open_brace = matches!(
-        decor_shape,
-        DecorShape::BraceLeft
-            | DecorShape::BraceRight
-            | DecorShape::BraceTop
-            | DecorShape::BraceBottom
-    );
+    let radius = decor_corner_radius(decor_shape, node.rect, node.style.radius_pt);
+    let is_brace = is_open_brace(decor_shape);
 
     if let Some(cp) = &node.style.custom_path {
         let built: Vec<(SkiaPath, bool, bool)> = cp
             .subpaths
             .iter()
-            .filter_map(|sub| build_custom_subpath(node.rect, sub, scale).map(|p| (p, sub.fill, sub.stroke)))
+            .filter_map(|sub| {
+                build_custom_subpath(node.rect, sub, scale).map(|p| (p, sub.fill, sub.stroke))
+            })
             .collect();
         if let Some(sh) = &node.style.shadow {
             let fill_paths: Vec<&SkiaPath> = built
@@ -572,7 +587,15 @@ fn draw_node(
         if let Some(pat) = &node.style.pattern {
             for (path, do_fill, _) in &built {
                 if *do_fill {
-                    draw_surface_pattern(pixmap, node.rect, pat, Some(path), opacity, geom_tf, scale);
+                    draw_surface_pattern(
+                        pixmap,
+                        node.rect,
+                        pat,
+                        Some(path),
+                        opacity,
+                        geom_tf,
+                        scale,
+                    );
                 }
             }
         }
@@ -604,46 +627,19 @@ fn draw_node(
         let shape_path = build_shape_path(node.rect, decor_shape, radius, scale);
 
         // True 3-pass separable Gaussian blur drop shadow.
-        if !is_open_brace
-            && let (Some(sh), Some(path)) = (&node.style.shadow, &shape_path)
-        {
+        if !is_brace && let (Some(sh), Some(path)) = (&node.style.shadow, &shape_path) {
             draw_gaussian_shadow(pixmap, &[path], sh, opacity, geom_tf, scale);
         }
 
         // Box fill, surface pattern & stroke.
-        if !is_open_brace
-            && let (Some(fill), Some(path)) = (&node.style.fill, &shape_path)
-        {
+        if !is_brace && let (Some(fill), Some(path)) = (&node.style.fill, &shape_path) {
             let paint = make_fill_paint(fill, node.rect, opacity, scale);
             pixmap.fill_path(path, &paint, FillRule::Winding, geom_tf, None);
         }
-        if !is_open_brace
-            && let (Some(pat), Some(path)) = (&node.style.pattern, &shape_path)
-        {
-            draw_surface_pattern(
-                pixmap,
-                node.rect,
-                pat,
-                Some(path),
-                opacity,
-                geom_tf,
-                scale,
-            );
+        if !is_brace && let (Some(pat), Some(path)) = (&node.style.pattern, &shape_path) {
+            draw_surface_pattern(pixmap, node.rect, pat, Some(path), opacity, geom_tf, scale);
         }
-        let eff_stroke = if is_open_brace && node.style.stroke.is_none() {
-            Some(Stroke {
-                color: node
-                    .style
-                    .fill
-                    .as_ref()
-                    .map(|f| HexColor(f.representative_rgba().to_hex()))
-                    .unwrap_or_else(|| theme.text_muted.clone()),
-                width_pt: 1.5,
-                dashed: false,
-            })
-        } else {
-            node.style.stroke.clone()
-        };
+        let eff_stroke = resolve_effective_stroke(is_brace, &node.style, theme);
         if let (
             Some(Stroke {
                 color,
@@ -672,7 +668,16 @@ fn draw_node(
         if let Some(borders) = &node.style.borders {
             draw_cell_borders_tf(pixmap, node.rect, borders, opacity, geom_tf, scale);
         }
-        draw_wireframe_chrome(pixmap, node.rect, decor_shape, radius, theme, opacity, geom_tf, scale);
+        draw_wireframe_chrome(
+            pixmap,
+            node.rect,
+            decor_shape,
+            radius,
+            theme,
+            opacity,
+            geom_tf,
+            scale,
+        );
     }
 
     // Foreground content.
@@ -734,83 +739,63 @@ fn draw_node(
                 is_rotated,
                 scale,
                 |target, rect| {
-                    let base_indent = (*indent_pt).max(0.0);
-                    let mut y = rect.y;
-                    let mut counters = [0usize; 9];
-                    for (i, item) in items.iter().enumerate() {
-                        let lvl = (item.level() as usize).min(8);
-                        for c in &mut counters[(lvl + 1)..] {
-                            *c = 0;
-                        }
-                        let eff_marker = item.marker_override().unwrap_or(*marker);
-                        let pad = if eff_marker == BulletMarker::None {
-                            lvl as f32 * base_indent
-                        } else {
-                            (lvl + 1) as f32 * base_indent
-                        };
-                        let ih = item_heights_pt
-                            .get(i)
-                            .copied()
-                            .unwrap_or(style.size_pt * style.line_height);
-                        let prefix = if eff_marker == BulletMarker::Numbered {
-                            let p = format!("{}. ", counters[lvl] + 1);
-                            counters[lvl] += 1;
-                            p
-                        } else if lvl > 0 && eff_marker == BulletMarker::Disc {
-                            "◦ ".to_string()
-                        } else {
-                            eff_marker.prefix(i)
-                        };
-                        if eff_marker == BulletMarker::Check {
-                            // Draw a crisp vector checkmark so minimal-font builds never emit a tofu box for U+2713.
-                            let mx = rect.x + lvl as f32 * base_indent;
-                            let sz = (style.size_pt * 0.62).clamp(5.0, base_indent.max(5.0) * 0.85);
-                            let line_h = style.size_pt * style.line_height.max(1.0);
-                            let cy = y + line_h * 0.48;
-                            let mut pb = PathBuilder::new();
-                            pb.move_to((mx + sz * 0.08) * scale, (cy + sz * 0.04) * scale);
-                            pb.line_to((mx + sz * 0.40) * scale, (cy + sz * 0.36) * scale);
-                            pb.line_to((mx + sz * 0.96) * scale, (cy - sz * 0.30) * scale);
-                            if let Some(path) = pb.finish() {
-                                let mut paint = Paint::default();
-                                paint.set_color(Color::from_rgba8(fg.r, fg.g, fg.b, fg.a));
-                                paint.anti_alias = true;
-                                let stroke = SkiaStroke {
-                                    width: (style.size_pt * 0.13 * scale).max(1.2),
-                                    line_cap: LineCap::Round,
-                                    line_join: LineJoin::Round,
-                                    ..SkiaStroke::default()
-                                };
-                                target.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+                    for entry in layout_bullet_items(
+                        rect,
+                        items,
+                        item_heights_pt,
+                        *marker,
+                        *indent_pt,
+                        *item_gap_pt,
+                        style,
+                    ) {
+                        match entry.marker {
+                            BulletMarkerDraw::None => {}
+                            BulletMarkerDraw::Check {
+                                pts,
+                                stroke_width_pt,
+                            } => {
+                                let mut pb = PathBuilder::new();
+                                pb.move_to(pts[0].0 * scale, pts[0].1 * scale);
+                                pb.line_to(pts[1].0 * scale, pts[1].1 * scale);
+                                pb.line_to(pts[2].0 * scale, pts[2].1 * scale);
+                                if let Some(path) = pb.finish() {
+                                    let paint = make_solid_paint(fg);
+                                    let stroke = SkiaStroke {
+                                        width: (stroke_width_pt * scale).max(1.2),
+                                        line_cap: LineCap::Round,
+                                        line_join: LineJoin::Round,
+                                        ..SkiaStroke::default()
+                                    };
+                                    target.stroke_path(
+                                        &path,
+                                        &paint,
+                                        &stroke,
+                                        Transform::identity(),
+                                        None,
+                                    );
+                                }
                             }
-                        } else if !prefix.is_empty() {
-                            let marker_rect = Rect::new(
-                                rect.x + lvl as f32 * base_indent,
-                                y,
-                                base_indent,
-                                ih,
-                            );
-                            let mut m_style = style.clone();
-                            m_style.align = TextAlign::Left;
-                            draw_text_block(
-                                target,
-                                &prefix,
-                                &[],
-                                &m_style,
-                                theme,
-                                marker_rect,
-                                fg,
-                                measurer,
-                                scale,
-                                node.constraints.clip_overflow,
-                            );
+                            BulletMarkerDraw::Text {
+                                text: prefix,
+                                rect: marker_rect,
+                            } => {
+                                let mut m_style = style.clone();
+                                m_style.align = TextAlign::Left;
+                                draw_text_block(
+                                    target,
+                                    &prefix,
+                                    &[],
+                                    &m_style,
+                                    theme,
+                                    marker_rect,
+                                    fg,
+                                    measurer,
+                                    scale,
+                                    node.constraints.clip_overflow,
+                                );
+                            }
                         }
-                        let text_rect = Rect::new(
-                            rect.x + pad,
-                            y,
-                            (rect.width - pad).max(1.0),
-                            ih,
-                        );
+                        let item = &items[entry.index];
                         let runs = item.runs();
                         if runs.is_empty() {
                             let plain = item.plain_text();
@@ -820,7 +805,7 @@ fn draw_node(
                                 &[],
                                 style,
                                 theme,
-                                text_rect,
+                                entry.text_rect,
                                 fg,
                                 measurer,
                                 scale,
@@ -833,201 +818,75 @@ fn draw_node(
                                 runs,
                                 style,
                                 theme,
-                                text_rect,
+                                entry.text_rect,
                                 fg,
                                 measurer,
                                 scale,
                                 node.constraints.clip_overflow,
                             );
                         }
-                        y += ih + item_gap_pt.max(0.0);
                     }
                 },
             );
         }
-        ResolvedContent::Table {
-            col_widths_pt,
-            row_heights_pt,
-            col_aligns,
-            headers,
-            rows,
-            header_fill,
-            zebra_fill,
-            border_color,
-            grid_lines,
-            header_style,
-            cell_style,
-            cell_padding,
-            ..
-        } => {
-            let mut col_xs = Vec::with_capacity(col_widths_pt.len() + 1);
-            let mut acc_x = node.content_rect.x;
-            for &cw in col_widths_pt {
-                col_xs.push(acc_x);
-                acc_x += cw;
-            }
-            col_xs.push(acc_x);
-
-            let mut row_ys = Vec::with_capacity(row_heights_pt.len() + 1);
-            let mut acc_y = node.content_rect.y;
-            for &rh in row_heights_pt {
-                row_ys.push(acc_y);
-                acc_y += rh;
-            }
-            row_ys.push(acc_y);
-
-            let border = border_color.to_rgba_lossy().with_opacity(opacity);
-            let mut row_idx = 0usize;
-
-            if !headers.is_empty() {
-                let y = row_ys.first().copied().unwrap_or(node.content_rect.y);
-                let rh = row_heights_pt.first().copied().unwrap_or(24.0);
-                let h_bg = header_fill.to_rgba_lossy().with_opacity(opacity);
-                let h_fg = header_style
-                    .color
-                    .as_ref()
-                    .unwrap_or(&theme.text_primary)
-                    .to_rgba_lossy()
-                    .with_opacity(opacity);
-                for (ci, &cw) in col_widths_pt.iter().enumerate() {
-                    let x = col_xs[ci];
-                    let cell_rect = Rect::new(x, y, cw, rh);
-                    fill_solid_rect(pixmap, cell_rect, h_bg, scale);
-                    match grid_lines {
-                        TableGridMode::All => {
-                            draw_rect_outline(pixmap, cell_rect, 0.0, border, 0.75, false, scale);
-                        }
-                        TableGridMode::Horizontal => {
-                            draw_line_simple(
-                                pixmap,
-                                cell_rect.x,
-                                cell_rect.bottom(),
-                                cell_rect.right(),
-                                cell_rect.bottom(),
-                                border,
-                                1.1,
-                                scale,
-                            );
-                        }
-                        TableGridMode::None => {}
-                    }
-                    if let Some(txt) = headers.get(ci) {
-                        let mut st = header_style.clone();
-                        if let Some(&al) = col_aligns.get(ci) {
-                            st.align = al;
-                        }
-                        st.valign = VerticalAlign::Middle;
-                        draw_text_block(
-                            pixmap,
-                            txt,
-                            &[],
-                            &st,
-                            theme,
-                            cell_padding.inset_rect(cell_rect),
-                            h_fg,
-                            measurer,
-                            scale,
-                            true,
-                        );
-                    }
+        ResolvedContent::Table { .. } => {
+            let plan = build_table_draw_plan(node.content_rect, &node.content, theme, opacity);
+            for cell in plan.cells {
+                if let Some(bg) = cell.fill {
+                    fill_solid_rect(pixmap, cell.rect, bg, scale);
                 }
-                row_idx += 1;
+                if let Some((txt, st, text_rect, fg)) = cell.text {
+                    draw_text_block(
+                        pixmap,
+                        &txt,
+                        &[],
+                        &st,
+                        theme,
+                        text_rect,
+                        fg,
+                        measurer,
+                        scale,
+                        true,
+                    );
+                }
             }
-
-            let base_c_fg = cell_style
-                .color
-                .as_ref()
-                .unwrap_or(&theme.text_primary)
-                .to_rgba_lossy()
-                .with_opacity(opacity);
-            let mut deferred_borders: Vec<(Rect, Option<&crate::ir::CellBorders>)> = Vec::new();
-            for (ri, row) in rows.iter().enumerate() {
-                let gr = row_idx + ri;
-                let y = row_ys.get(gr).copied().unwrap_or(node.content_rect.y);
-                for (ci, cell) in row.iter().enumerate() {
-                    if cell.h_merge || cell.v_merge || ci >= col_widths_pt.len() {
-                        continue;
-                    }
-                    let cs = (cell.col_span.max(1) as usize).min(col_widths_pt.len() - ci);
-                    let rs = (cell.row_span.max(1) as usize).min(row_heights_pt.len().saturating_sub(gr).max(1));
-                    let x = col_xs[ci];
-                    let cw = col_xs.get(ci + cs).copied().unwrap_or(x) - x;
-                    let rh = row_ys.get(gr + rs).copied().unwrap_or(y + 22.0) - y;
-                    let cell_rect = Rect::new(x, y, cw, rh);
-
-                    if let Some(bg_hex) = cell.fill.as_ref() {
-                        fill_solid_rect(pixmap, cell_rect, bg_hex.to_rgba_lossy().with_opacity(opacity), scale);
-                    } else if cell.borders.is_none() {
-                        let bg_opt = if ri % 2 == 1 {
-                            zebra_fill.as_ref().or(match grid_lines {
-                                TableGridMode::All => Some(&theme.surface),
-                                _ => None,
-                            })
-                        } else {
-                            match grid_lines {
-                                TableGridMode::All => Some(&theme.surface),
-                                _ => None,
+            for b in plan.borders {
+                match b {
+                    TableBorderDraw::Rect {
+                        rect,
+                        color,
+                        width_pt,
+                    } => draw_rect_outline(pixmap, rect, 0.0, color, width_pt, false, scale),
+                    TableBorderDraw::Line {
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        color,
+                        width_pt,
+                        dashed,
+                    } => {
+                        if dashed {
+                            let mut pb = PathBuilder::new();
+                            pb.move_to(x0 * scale, y0 * scale);
+                            pb.line_to(x1 * scale, y1 * scale);
+                            if let Some(p) = pb.finish() {
+                                let st = SkiaStroke {
+                                    width: (width_pt * scale).max(1.0),
+                                    dash: StrokeDash::new(vec![5.0 * scale, 4.0 * scale], 0.0),
+                                    ..SkiaStroke::default()
+                                };
+                                pixmap.stroke_path(
+                                    &p,
+                                    &make_solid_paint(color),
+                                    &st,
+                                    Transform::identity(),
+                                    None,
+                                );
                             }
-                        };
-                        if let Some(bg_hex) = bg_opt {
-                            fill_solid_rect(
-                                pixmap,
-                                cell_rect,
-                                bg_hex.to_rgba_lossy().with_opacity(opacity),
-                                scale,
-                            );
+                        } else {
+                            draw_line_simple(pixmap, x0, y0, x1, y1, color, width_pt, scale);
                         }
-                    }
-                    deferred_borders.push((cell_rect, cell.borders.as_ref()));
-
-                    if !cell.text.is_empty() {
-                        let mut st = TextStyle::merged_over(cell.text_style.as_ref(), cell_style);
-                        if let Some(al) = cell.align.or_else(|| col_aligns.get(ci).copied()) {
-                            st.align = al;
-                        }
-                        st.valign = cell.valign.unwrap_or(VerticalAlign::Middle);
-                        let fg = cell
-                            .text_style
-                            .as_ref()
-                            .and_then(|o| o.color.as_ref())
-                            .map(|c| c.to_rgba_lossy().with_opacity(opacity))
-                            .unwrap_or(base_c_fg);
-                        draw_text_block(
-                            pixmap,
-                            &cell.text,
-                            &[],
-                            &st,
-                            theme,
-                            cell_padding.inset_rect(cell_rect),
-                            fg,
-                            measurer,
-                            scale,
-                            true,
-                        );
-                    }
-                }
-            }
-            for (cell_rect, cb_opt) in deferred_borders {
-                if let Some(cb) = cb_opt {
-                    draw_cell_borders_tf(pixmap, cell_rect, cb, opacity, Transform::identity(), scale);
-                } else {
-                    match grid_lines {
-                        TableGridMode::All => {
-                            draw_rect_outline(pixmap, cell_rect, 0.0, border, 0.6, false, scale);
-                        }
-                        TableGridMode::Horizontal => {
-                            draw_line_simple(
-                                pixmap,
-                                cell_rect.x,
-                                cell_rect.bottom(),
-                                cell_rect.right(),
-                                cell_rect.bottom(),
-                                border.with_opacity(0.65),
-                                0.55,
-                                scale,
-                            );
-                        }
-                        TableGridMode::None => {}
                     }
                 }
             }
@@ -1104,18 +963,29 @@ fn draw_node(
                     scale,
                 );
             } else {
-                draw_chart_placeholder(
-                    pixmap,
+                let plan = build_chart_placeholder_plan(
                     node.content_rect,
                     title,
                     *chart_kind,
                     data_ref,
                     caption.as_deref(),
                     theme,
-                    measurer,
                     opacity,
-                    scale,
                 );
+                for (bar_rect, bar_c) in plan.bars {
+                    if let Some(p) = build_rounded_rect(bar_rect, 3.0, scale) {
+                        pixmap.fill_path(
+                            &p,
+                            &make_solid_paint(bar_c),
+                            FillRule::Winding,
+                            Transform::identity(),
+                            None,
+                        );
+                    }
+                }
+                for (txt, st, tr, fg) in plan.texts {
+                    draw_text_block(pixmap, &txt, &[], &st, theme, tr, fg, measurer, scale, true);
+                }
             }
         }
         ResolvedContent::Decor {
@@ -1207,8 +1077,11 @@ fn with_rotated_layer<F: FnOnce(&mut Pixmap, Rect)>(
         &mut tmp,
         Rect::new(pad, pad, content_rect.width, content_rect.height),
     );
-    let tf = Transform::from_translate((content_rect.x - pad) * scale, (content_rect.y - pad) * scale)
-        .post_concat(rot_tf);
+    let tf = Transform::from_translate(
+        (content_rect.x - pad) * scale,
+        (content_rect.y - pad) * scale,
+    )
+    .post_concat(rot_tf);
     let paint = PixmapPaint {
         quality: FilterQuality::Bilinear,
         ..PixmapPaint::default()
@@ -1237,8 +1110,31 @@ fn draw_asset_in_rect(
     }
     let Some(asset) = assets.get(key) else {
         // Draw light placeholder frame if asset isn't loaded.
-        fill_solid_rect(pixmap, dst, Rgba { r: 226, g: 232, b: 240, a: 180 }, scale);
-        draw_rect_outline(pixmap, dst, 0.0, Rgba { r: 148, g: 163, b: 184, a: 220 }, 1.0, true, scale);
+        fill_solid_rect(
+            pixmap,
+            dst,
+            Rgba {
+                r: 226,
+                g: 232,
+                b: 240,
+                a: 180,
+            },
+            scale,
+        );
+        draw_rect_outline(
+            pixmap,
+            dst,
+            0.0,
+            Rgba {
+                r: 148,
+                g: 163,
+                b: 184,
+                a: 220,
+            },
+            1.0,
+            true,
+            scale,
+        );
         return;
     };
 
@@ -1251,8 +1147,12 @@ fn draw_asset_in_rect(
     };
     let (req_w, req_h) = match asset.format {
         crate::assets::AssetFormat::Svg => (
-            (draw_dst.width * scale / uv.width.max(1e-3)).round().clamp(1.0, 4096.0) as u32,
-            (draw_dst.height * scale / uv.height.max(1e-3)).round().clamp(1.0, 4096.0) as u32,
+            (draw_dst.width * scale / uv.width.max(1e-3))
+                .round()
+                .clamp(1.0, 4096.0) as u32,
+            (draw_dst.height * scale / uv.height.max(1e-3))
+                .round()
+                .clamp(1.0, 4096.0) as u32,
         ),
         _ => (asset.width_px.max(1), asset.height_px.max(1)),
     };
@@ -1296,8 +1196,7 @@ fn draw_asset_in_rect(
                     }
                 }
             }
-            if !filled
-                && let Some(clip_path) = build_shape_path(dst, clip_shape, radius_pt, scale)
+            if !filled && let Some(clip_path) = build_shape_path(dst, clip_shape, radius_pt, scale)
             {
                 m.fill_path(&clip_path, FillRule::Winding, true, geom_tf);
                 filled = true;
@@ -1368,7 +1267,13 @@ fn draw_line_simple(
             width: (width_pt * scale).max(0.75),
             ..SkiaStroke::default()
         };
-        pixmap.stroke_path(&path, &make_solid_paint(color), &stroke, Transform::identity(), None);
+        pixmap.stroke_path(
+            &path,
+            &make_solid_paint(color),
+            &stroke,
+            Transform::identity(),
+            None,
+        );
     }
 }
 
@@ -1514,7 +1419,12 @@ fn draw_gaussian_shadow(
     let Some(mut tmp) = Pixmap::new(tw as u32, th as u32) else {
         return;
     };
-    let white = make_solid_paint(Rgba { r: 255, g: 255, b: 255, a: 255 });
+    let white = make_solid_paint(Rgba {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    });
     let local_tf = geom_tf.post_translate(-(origin_x as f32), -(origin_y as f32));
     for p in paths {
         tmp.fill_path(p, &white, FillRule::Winding, local_tf, None);
@@ -1589,9 +1499,18 @@ fn draw_gaussian_shadow(
             let out_a = (sa * 255.0 + dst.alpha() as f32 * inv_sa)
                 .round()
                 .clamp(0.0, 255.0) as u8;
-            let out_r = ((cr * sa + dst.red() as f32 * inv_sa).round().clamp(0.0, 255.0) as u8).min(out_a);
-            let out_g = ((cg * sa + dst.green() as f32 * inv_sa).round().clamp(0.0, 255.0) as u8).min(out_a);
-            let out_b = ((cb * sa + dst.blue() as f32 * inv_sa).round().clamp(0.0, 255.0) as u8).min(out_a);
+            let out_r = ((cr * sa + dst.red() as f32 * inv_sa)
+                .round()
+                .clamp(0.0, 255.0) as u8)
+                .min(out_a);
+            let out_g = ((cg * sa + dst.green() as f32 * inv_sa)
+                .round()
+                .clamp(0.0, 255.0) as u8)
+                .min(out_a);
+            let out_b = ((cb * sa + dst.blue() as f32 * inv_sa)
+                .round()
+                .clamp(0.0, 255.0) as u8)
+                .min(out_a);
             if let Some(pm) = PremultipliedColorU8::from_rgba(out_r, out_g, out_b, out_a) {
                 dst_pixels[idx] = pm;
             }
@@ -1600,115 +1519,16 @@ fn draw_gaussian_shadow(
 }
 
 fn build_custom_subpath(rect: Rect, sub: &CustomSubpath, scale: f32) -> Option<SkiaPath> {
-    if rect.width <= 0.0 || rect.height <= 0.0 || sub.ops.is_empty() {
+    if rect.width <= 0.0 || rect.height <= 0.0 {
         return None;
     }
-    let rx = rect.x * scale;
-    let ry = rect.y * scale;
-    let rw = rect.width * scale;
-    let rh = rect.height * scale;
-    let mut pb = PathBuilder::new();
-    for op in &sub.ops {
-        match *op {
-            PathOp::MoveTo { x, y } => pb.move_to(rx + x * rw, ry + y * rh),
-            PathOp::LineTo { x, y } => pb.line_to(rx + x * rw, ry + y * rh),
-            PathOp::QuadTo { cx, cy, x, y } => {
-                pb.quad_to(rx + cx * rw, ry + cy * rh, rx + x * rw, ry + y * rh)
-            }
-            PathOp::CubicTo {
-                c1x,
-                c1y,
-                c2x,
-                c2y,
-                x,
-                y,
-            } => pb.cubic_to(
-                rx + c1x * rw,
-                ry + c1y * rh,
-                rx + c2x * rw,
-                ry + c2y * rh,
-                rx + x * rw,
-                ry + y * rh,
-            ),
-            PathOp::Close => pb.close(),
-        }
-    }
-    pb.finish()
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_chart_placeholder(
-    pixmap: &mut Pixmap,
-    content_rect: Rect,
-    title: &str,
-    chart_kind: ChartKind,
-    data_ref: &str,
-    caption: Option<&str>,
-    theme: &Theme,
-    measurer: &mut CosmicMeasurer,
-    opacity: f32,
-    scale: f32,
-) {
-    let title_fg = theme.text_primary.to_rgba_lossy().with_opacity(opacity);
-    let muted_fg = theme.text_muted.to_rgba_lossy().with_opacity(opacity);
-    draw_text_block(
-        pixmap,
-        title,
-        &[],
-        &theme.typography.card_title,
-        theme,
-        Rect::new(content_rect.x, content_rect.y, content_rect.width, 22.0),
-        title_fg,
-        measurer,
-        scale,
-        true,
-    );
-    let meta = format!("[{chart_kind:?} · {data_ref}]");
-    draw_text_block(
-        pixmap,
-        &meta,
-        &[],
-        &theme.typography.caption,
-        theme,
-        Rect::new(content_rect.x, content_rect.y + 22.0, content_rect.width, 16.0),
-        muted_fg,
-        measurer,
-        scale,
-        true,
-    );
-
-    let plot_top = content_rect.y + 44.0;
-    let plot_bottom = content_rect.bottom() - if caption.is_some() { 18.0 } else { 4.0 };
-    let plot_h = (plot_bottom - plot_top).max(12.0);
-    let plot_w = content_rect.width.max(20.0);
-    let accent = theme.accent.to_rgba_lossy().with_opacity(opacity * 0.45);
-    let accent_hi = theme.accent.to_rgba_lossy().with_opacity(opacity * 0.78);
-    let bars = [0.38f32, 0.64, 0.52, 0.86, 0.71, 0.92];
-    let gap = 8.0f32;
-    let bw = ((plot_w - gap * (bars.len() - 1) as f32) / bars.len() as f32).max(6.0);
-    for (i, frac) in bars.iter().enumerate() {
-        let bh = plot_h * *frac;
-        let bx = content_rect.x + i as f32 * (bw + gap);
-        let by = plot_bottom - bh;
-        let c = if i % 2 == 1 { accent_hi } else { accent };
-        if let Some(p) = build_rounded_rect(Rect::new(bx, by, bw, bh), 3.0, scale) {
-            pixmap.fill_path(&p, &make_solid_paint(c), FillRule::Winding, Transform::identity(), None);
-        }
-    }
-    if let Some(cap) = caption {
-        draw_text_block(
-            pixmap,
-            cap,
-            &[],
-            &theme.typography.caption,
-            theme,
-            Rect::new(content_rect.x, plot_bottom + 4.0, content_rect.width, 14.0),
-            muted_fg,
-            measurer,
-            scale,
-            true,
-        );
-    }
+    path_ops_to_skia(
+        &sub.ops,
+        rect.x * scale,
+        rect.y * scale,
+        rect.width * scale,
+        rect.height * scale,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1779,7 +1599,12 @@ pub fn draw_text_block(
                 if under || strike {
                     let lc = g
                         .color_opt
-                        .map(|c| Rgba { r: c.r(), g: c.g(), b: c.b(), a: c.a() })
+                        .map(|c| Rgba {
+                            r: c.r(),
+                            g: c.g(),
+                            b: c.b(),
+                            a: c.a(),
+                        })
                         .unwrap_or(fg);
                     let thick = (g.font_size * 0.06).max(1.0);
                     if under {
@@ -1803,7 +1628,11 @@ pub fn draw_text_block(
     let origin_x = ox_f.round() as i32;
     let origin_y = oy_f.round() as i32;
     let clip_min_x = if clip_to_rect { origin_x } else { 0 };
-    let clip_min_y = if clip_to_rect { (rect.y * scale).floor() as i32 } else { 0 };
+    let clip_min_y = if clip_to_rect {
+        (rect.y * scale).floor() as i32
+    } else {
+        0
+    };
     let clip_max_x = if clip_to_rect {
         ((rect.right() * scale).ceil() as i32).min(pixmap.width() as i32)
     } else {
@@ -1821,40 +1650,49 @@ pub fn draw_text_block(
     let base_color = CosmicColor::rgba(fg.r, fg.g, fg.b, fg.a);
     let (font_system, swash_cache) = measurer.font_system_and_cache();
 
-    buffer.draw(font_system, swash_cache, base_color, |gx, gy, w, h, color| {
-        if color.a() == 0 {
-            return;
-        }
-        let sa = color.a() as f32 / 255.0;
-        let sr = color.r() as f32 * sa;
-        let sg = color.g() as f32 * sa;
-        let sb = color.b() as f32 * sa;
-        let inv_sa = 1.0 - sa;
-
-        for dy in 0..(h as i32) {
-            let py = origin_y + gy + dy;
-            if py < 0 || py >= ph || py < clip_min_y || py >= clip_max_y {
-                continue;
+    buffer.draw(
+        font_system,
+        swash_cache,
+        base_color,
+        |gx, gy, w, h, color| {
+            if color.a() == 0 {
+                return;
             }
-            for dx in 0..(w as i32) {
-                let px = origin_x + gx + dx;
-                if px < 0 || px >= pw || px < clip_min_x || px >= clip_max_x {
+            let sa = color.a() as f32 / 255.0;
+            let sr = color.r() as f32 * sa;
+            let sg = color.g() as f32 * sa;
+            let sb = color.b() as f32 * sa;
+            let inv_sa = 1.0 - sa;
+
+            for dy in 0..(h as i32) {
+                let py = origin_y + gy + dy;
+                if py < 0 || py >= ph || py < clip_min_y || py >= clip_max_y {
                     continue;
                 }
-                let idx = (py * pw + px) as usize;
-                let dst = pixels[idx];
-                let out_a = (color.a() as f32 + dst.alpha() as f32 * inv_sa)
-                    .round()
-                    .clamp(0.0, 255.0) as u8;
-                let out_r = ((sr + dst.red() as f32 * inv_sa).round().clamp(0.0, 255.0) as u8).min(out_a);
-                let out_g = ((sg + dst.green() as f32 * inv_sa).round().clamp(0.0, 255.0) as u8).min(out_a);
-                let out_b = ((sb + dst.blue() as f32 * inv_sa).round().clamp(0.0, 255.0) as u8).min(out_a);
-                if let Some(pm) = PremultipliedColorU8::from_rgba(out_r, out_g, out_b, out_a) {
-                    pixels[idx] = pm;
+                for dx in 0..(w as i32) {
+                    let px = origin_x + gx + dx;
+                    if px < 0 || px >= pw || px < clip_min_x || px >= clip_max_x {
+                        continue;
+                    }
+                    let idx = (py * pw + px) as usize;
+                    let dst = pixels[idx];
+                    let out_a = (color.a() as f32 + dst.alpha() as f32 * inv_sa)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
+                    let out_r = ((sr + dst.red() as f32 * inv_sa).round().clamp(0.0, 255.0) as u8)
+                        .min(out_a);
+                    let out_g = ((sg + dst.green() as f32 * inv_sa).round().clamp(0.0, 255.0)
+                        as u8)
+                        .min(out_a);
+                    let out_b = ((sb + dst.blue() as f32 * inv_sa).round().clamp(0.0, 255.0) as u8)
+                        .min(out_a);
+                    if let Some(pm) = PremultipliedColorU8::from_rgba(out_r, out_g, out_b, out_a) {
+                        pixels[idx] = pm;
+                    }
                 }
             }
-        }
-    });
+        },
+    );
 
     for (x0, y, x1, thick, lc) in lines {
         if let Some(sr) = SkiaRect::from_xywh(x0, y, (x1 - x0).max(0.5), thick) {
@@ -1883,13 +1721,33 @@ fn draw_critique_overlays(
                 {
                     let (border_c, fill_c) = if *is_parity_warning {
                         (
-                            Rgba { r: 217, g: 119, b: 6, a: 210 },
-                            Rgba { r: 245, g: 158, b: 11, a: 45 },
+                            Rgba {
+                                r: 217,
+                                g: 119,
+                                b: 6,
+                                a: 210,
+                            },
+                            Rgba {
+                                r: 245,
+                                g: 158,
+                                b: 11,
+                                a: 45,
+                            },
                         )
                     } else {
                         (
-                            Rgba { r: 220, g: 38, b: 38, a: 230 },
-                            Rgba { r: 239, g: 68, b: 68, a: 60 },
+                            Rgba {
+                                r: 220,
+                                g: 38,
+                                b: 38,
+                                a: 230,
+                            },
+                            Rgba {
+                                r: 239,
+                                g: 68,
+                                b: 68,
+                                a: 60,
+                            },
                         )
                     };
                     draw_rect_outline(pixmap, node.rect, 0.0, border_c, 1.5, true, scale);
@@ -1915,14 +1773,24 @@ fn draw_critique_overlays(
                 fill_solid_rect(
                     pixmap,
                     *overlap_rect,
-                    Rgba { r: 249, g: 115, b: 22, a: 90 },
+                    Rgba {
+                        r: 249,
+                        g: 115,
+                        b: 22,
+                        a: 90,
+                    },
                     scale,
                 );
                 draw_rect_outline(
                     pixmap,
                     *overlap_rect,
                     0.0,
-                    Rgba { r: 234, g: 88, b: 12, a: 230 },
+                    Rgba {
+                        r: 234,
+                        g: 88,
+                        b: 12,
+                        a: 230,
+                    },
                     1.2,
                     false,
                     scale,
@@ -1936,7 +1804,12 @@ fn draw_critique_overlays(
                         pixmap,
                         node.rect,
                         0.0,
-                        Rgba { r: 192, g: 38, b: 211, a: 220 },
+                        Rgba {
+                            r: 192,
+                            g: 38,
+                            b: 211,
+                            a: 220,
+                        },
                         1.5,
                         true,
                         scale,
@@ -1951,7 +1824,12 @@ fn draw_critique_overlays(
                         pixmap,
                         node.rect,
                         0.0,
-                        Rgba { r: 217, g: 119, b: 6, a: 210 },
+                        Rgba {
+                            r: 217,
+                            g: 119,
+                            b: 6,
+                            a: 210,
+                        },
                         1.2,
                         true,
                         scale,
@@ -1973,29 +1851,52 @@ fn draw_critique_overlays(
                 fill_solid_rect(
                     pixmap,
                     *overlap_rect,
-                    Rgba { r: 249, g: 115, b: 22, a: 105 },
+                    Rgba {
+                        r: 249,
+                        g: 115,
+                        b: 22,
+                        a: 105,
+                    },
                     scale,
                 );
                 draw_rect_outline(
                     pixmap,
                     *overlap_rect,
                     2.0,
-                    Rgba { r: 234, g: 88, b: 12, a: 235 },
+                    Rgba {
+                        r: 234,
+                        g: 88,
+                        b: 12,
+                        a: 235,
+                    },
                     1.4,
                     false,
                     scale,
                 );
             }
-            IssueDetail::ArrowCrossing { intersection_pt, .. } => {
+            IssueDetail::ArrowCrossing {
+                intersection_pt, ..
+            } => {
                 let [ix, iy] = *intersection_pt;
                 let r = 6.0f32;
-                let crimson = Rgba { r: 220, g: 38, b: 38, a: 235 };
+                let crimson = Rgba {
+                    r: 220,
+                    g: 38,
+                    b: 38,
+                    a: 235,
+                };
                 if let Some(c) = PathBuilder::from_circle(ix * scale, iy * scale, r * scale) {
                     let st = SkiaStroke {
                         width: (1.6 * scale).max(1.0),
                         ..SkiaStroke::default()
                     };
-                    pixmap.stroke_path(&c, &make_solid_paint(crimson), &st, Transform::identity(), None);
+                    pixmap.stroke_path(
+                        &c,
+                        &make_solid_paint(crimson),
+                        &st,
+                        Transform::identity(),
+                        None,
+                    );
                 }
                 let mut pb = PathBuilder::new();
                 pb.move_to((ix - r * 0.7) * scale, (iy - r * 0.7) * scale);
@@ -2007,11 +1908,22 @@ fn draw_critique_overlays(
                         width: (1.8 * scale).max(1.0),
                         ..SkiaStroke::default()
                     };
-                    pixmap.stroke_path(&x_path, &make_solid_paint(crimson), &st, Transform::identity(), None);
+                    pixmap.stroke_path(
+                        &x_path,
+                        &make_solid_paint(crimson),
+                        &st,
+                        Transform::identity(),
+                        None,
+                    );
                 }
             }
             IssueDetail::ViewboxCrop { edge, .. } => {
-                let magenta = Rgba { r: 192, g: 38, b: 211, a: 230 };
+                let magenta = Rgba {
+                    r: 192,
+                    g: 38,
+                    b: 211,
+                    a: 230,
+                };
                 let r = canvas_rect;
                 let band = match edge {
                     SlideEdge::Left => Rect::new(r.x, r.y, 4.0, r.height),
@@ -2120,7 +2032,9 @@ fn draw_connector(
                 }
             }
             ArrowGraphic::Circle { cx, cy, r } => {
-                if let Some(path) = PathBuilder::from_circle(cx * scale, cy * scale, (r * scale).max(1.0)) {
+                if let Some(path) =
+                    PathBuilder::from_circle(cx * scale, cy * scale, (r * scale).max(1.0))
+                {
                     pixmap.fill_path(
                         &path,
                         &make_solid_paint(stroke_c),
@@ -2140,7 +2054,13 @@ fn draw_connector(
                         line_cap: LineCap::Round,
                         ..SkiaStroke::default()
                     };
-                    pixmap.stroke_path(&path, &make_solid_paint(stroke_c), &st, Transform::identity(), None);
+                    pixmap.stroke_path(
+                        &path,
+                        &make_solid_paint(stroke_c),
+                        &st,
+                        Transform::identity(),
+                        None,
+                    );
                 }
             }
         }
@@ -2184,67 +2104,40 @@ fn draw_wireframe_chrome(
     geom_tf: Transform,
     scale: f32,
 ) {
-    let border_c = theme.border.to_rgba_lossy().with_opacity(opacity);
-    match shape {
-        DecorShape::BrowserFrame => {
-            let bar_h = 24.0f32.min(rect.height * 0.25);
-            if bar_h >= 12.0 {
-                let mut pb = PathBuilder::new();
-                pb.move_to(rect.x * scale, (rect.y + bar_h) * scale);
-                pb.line_to(rect.right() * scale, (rect.y + bar_h) * scale);
-                if let Some(p) = pb.finish() {
-                    let st = SkiaStroke {
-                        width: (0.85 * scale).max(0.8),
-                        ..SkiaStroke::default()
-                    };
-                    pixmap.stroke_path(&p, &make_solid_paint(border_c), &st, geom_tf, None);
-                }
-                let cy = rect.y + bar_h * 0.5;
-                let r = (bar_h * 0.18).clamp(2.2, 4.0);
-                let colors = [
-                    Rgba { r: 239, g: 68, b: 68, a: 220 }.with_opacity(opacity),
-                    Rgba { r: 245, g: 158, b: 11, a: 220 }.with_opacity(opacity),
-                    Rgba { r: 34, g: 197, b: 94, a: 220 }.with_opacity(opacity),
-                ];
-                for (i, c) in colors.into_iter().enumerate() {
-                    let cx = rect.x + 12.0 + i as f32 * (r * 3.1);
-                    if cx + r < rect.right()
-                        && let Some(dot) = PathBuilder::from_circle(cx * scale, cy * scale, r * scale)
-                    {
-                        pixmap.fill_path(&dot, &make_solid_paint(c), FillRule::Winding, geom_tf, None);
-                    }
-                }
-                let pill_w = (rect.width * 0.42).clamp(36.0, 220.0);
-                let pill_h = (bar_h * 0.52).max(8.0);
-                let px = rect.x + (rect.width - pill_w) * 0.5;
-                let py = rect.y + (bar_h - pill_h) * 0.5;
-                if px > rect.x + 48.0
-                    && let Some(p) = build_rounded_rect(Rect::new(px, py, pill_w, pill_h), pill_h * 0.5, scale)
-                {
-                    let pill_c = Rgba { r: 148, g: 163, b: 184, a: 45 }.with_opacity(opacity);
-                    pixmap.fill_path(&p, &make_solid_paint(pill_c), FillRule::Winding, geom_tf, None);
-                }
-            }
+    let chrome = build_wireframe_chrome(rect, shape, radius, theme, opacity);
+    for (x0, y0, x1, y1, color, width_pt) in chrome.lines {
+        let mut pb = PathBuilder::new();
+        pb.move_to(x0 * scale, y0 * scale);
+        pb.line_to(x1 * scale, y1 * scale);
+        if let Some(p) = pb.finish() {
+            let st = SkiaStroke {
+                width: (width_pt * scale).max(0.8),
+                ..SkiaStroke::default()
+            };
+            pixmap.stroke_path(&p, &make_solid_paint(color), &st, geom_tf, None);
         }
-        DecorShape::PhoneFrame if rect.height > 80.0 => {
-            let nw = (rect.width * 0.28).clamp(26.0, 84.0);
-            let nh = (rect.height * 0.018).clamp(5.0, 12.0);
-            let nx = rect.x + (rect.width - nw) * 0.5;
-            let ny = rect.y + (radius * 0.45).max(8.0);
-            if let Some(p) = build_rounded_rect(Rect::new(nx, ny, nw, nh), nh * 0.5, scale) {
-                let pill_c = Rgba { r: 15, g: 23, b: 42, a: 180 }.with_opacity(opacity);
-                pixmap.fill_path(&p, &make_solid_paint(pill_c), FillRule::Winding, geom_tf, None);
-            }
-            let hw = (rect.width * 0.34).clamp(32.0, 110.0);
-            let hh = 3.2f32;
-            let hx = rect.x + (rect.width - hw) * 0.5;
-            let hy = rect.bottom() - 10.0;
-            if let Some(p) = build_rounded_rect(Rect::new(hx, hy, hw, hh), hh * 0.5, scale) {
-                let home_c = Rgba { r: 148, g: 163, b: 184, a: 170 }.with_opacity(opacity);
-                pixmap.fill_path(&p, &make_solid_paint(home_c), FillRule::Winding, geom_tf, None);
-            }
+    }
+    for (cx, cy, r, color) in chrome.circles {
+        if let Some(dot) = PathBuilder::from_circle(cx * scale, cy * scale, r * scale) {
+            pixmap.fill_path(
+                &dot,
+                &make_solid_paint(color),
+                FillRule::Winding,
+                geom_tf,
+                None,
+            );
         }
-        _ => {}
+    }
+    for (r_rect, r_rad, color) in chrome.rects {
+        if let Some(p) = build_rounded_rect(r_rect, r_rad, scale) {
+            pixmap.fill_path(
+                &p,
+                &make_solid_paint(color),
+                FillRule::Winding,
+                geom_tf,
+                None,
+            );
+        }
     }
 }
 
@@ -2279,7 +2172,9 @@ fn make_fill_paint(fill: &Fill, rect: Rect, opacity: f32, scale: f32) -> Paint<'
                 anti_alias: true,
                 ..Paint::default()
             };
-            if let Some(shader) = SkiaLinGrad::new(p0, p1, stops, SpreadMode::Pad, Transform::identity()) {
+            if let Some(shader) =
+                SkiaLinGrad::new(p0, p1, stops, SpreadMode::Pad, Transform::identity())
+            {
                 paint.shader = shader;
             } else {
                 let c = fill.representative_rgba().with_opacity(opacity);
@@ -2367,283 +2262,11 @@ fn draw_rect_outline(
 }
 
 fn build_shape_path(rect: Rect, shape: DecorShape, radius_pt: f32, scale: f32) -> Option<SkiaPath> {
-    let x = rect.x * scale;
-    let y = rect.y * scale;
-    let w = rect.width * scale;
-    let h = rect.height * scale;
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    match shape {
-        DecorShape::Ellipse => SkiaRect::from_xywh(x, y, w, h).and_then(PathBuilder::from_oval),
-        DecorShape::BadgeCircle => {
-            let r = w.min(h) * 0.5;
-            PathBuilder::from_circle(x + w * 0.5, y + h * 0.5, r)
-        }
-        DecorShape::BraceLeft => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + w, y);
-            pb.cubic_to(xm, y, xm, y + h * 0.15, xm, y + h * 0.35);
-            pb.cubic_to(xm, ym - h * 0.05, xm, ym, x, ym);
-            pb.cubic_to(xm, ym, xm, ym + h * 0.05, xm, y + h * 0.65);
-            pb.cubic_to(xm, y + h * 0.85, xm, y + h, x + w, y + h);
-            pb.finish()
-        }
-        DecorShape::BraceRight => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            let mut pb = PathBuilder::new();
-            pb.move_to(x, y);
-            pb.cubic_to(xm, y, xm, y + h * 0.15, xm, y + h * 0.35);
-            pb.cubic_to(xm, ym - h * 0.05, xm, ym, x + w, ym);
-            pb.cubic_to(xm, ym, xm, ym + h * 0.05, xm, y + h * 0.65);
-            pb.cubic_to(xm, y + h * 0.85, xm, y + h, x, y + h);
-            pb.finish()
-        }
-        DecorShape::BraceTop => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            let mut pb = PathBuilder::new();
-            pb.move_to(x, y + h);
-            pb.cubic_to(x, ym, x + w * 0.15, ym, x + w * 0.35, ym);
-            pb.cubic_to(xm - w * 0.05, ym, xm, ym, xm, y);
-            pb.cubic_to(xm, ym, xm + w * 0.05, ym, x + w * 0.65, ym);
-            pb.cubic_to(x + w * 0.85, ym, x + w, ym, x + w, y + h);
-            pb.finish()
-        }
-        DecorShape::BraceBottom => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            let mut pb = PathBuilder::new();
-            pb.move_to(x, y);
-            pb.cubic_to(x, ym, x + w * 0.15, ym, x + w * 0.35, ym);
-            pb.cubic_to(xm - w * 0.05, ym, xm, ym, xm, y + h);
-            pb.cubic_to(xm, ym, xm + w * 0.05, ym, x + w * 0.65, ym);
-            pb.cubic_to(x + w * 0.85, ym, x + w, ym, x + w, y);
-            pb.finish()
-        }
-        DecorShape::Triangle => {
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + w * 0.5, y);
-            pb.line_to(x + w, y + h);
-            pb.line_to(x, y + h);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Diamond => {
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + w * 0.5, y);
-            pb.line_to(x + w, y + h * 0.5);
-            pb.line_to(x + w * 0.5, y + h);
-            pb.line_to(x, y + h * 0.5);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::RightArrow => {
-            let head = (w * 0.35).min(h * 0.8);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x, y + h * 0.25);
-            pb.line_to(x + w - head, y + h * 0.25);
-            pb.line_to(x + w - head, y);
-            pb.line_to(x + w, y + h * 0.5);
-            pb.line_to(x + w - head, y + h);
-            pb.line_to(x + w - head, y + h * 0.75);
-            pb.line_to(x, y + h * 0.75);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::LeftArrow => {
-            let head = (w * 0.35).min(h * 0.8);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + w, y + h * 0.25);
-            pb.line_to(x + head, y + h * 0.25);
-            pb.line_to(x + head, y);
-            pb.line_to(x, y + h * 0.5);
-            pb.line_to(x + head, y + h);
-            pb.line_to(x + head, y + h * 0.75);
-            pb.line_to(x + w, y + h * 0.75);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::UpArrow => {
-            let head = (h * 0.35).min(w * 0.8);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + w * 0.5, y);
-            pb.line_to(x + w, y + head);
-            pb.line_to(x + w * 0.75, y + head);
-            pb.line_to(x + w * 0.75, y + h);
-            pb.line_to(x + w * 0.25, y + h);
-            pb.line_to(x + w * 0.25, y + head);
-            pb.line_to(x, y + head);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::DownArrow => {
-            let head = (h * 0.35).min(w * 0.8);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + w * 0.25, y);
-            pb.line_to(x + w * 0.75, y);
-            pb.line_to(x + w * 0.75, y + h - head);
-            pb.line_to(x + w, y + h - head);
-            pb.line_to(x + w * 0.5, y + h);
-            pb.line_to(x, y + h - head);
-            pb.line_to(x + w * 0.25, y + h - head);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Parallelogram => {
-            let skew = (w * 0.22).min(h * 0.5);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + skew, y);
-            pb.line_to(x + w, y);
-            pb.line_to(x + w - skew, y + h);
-            pb.line_to(x, y + h);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Trapezoid => {
-            let inset = (w * 0.2).min(h * 0.45);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + inset, y);
-            pb.line_to(x + w - inset, y);
-            pb.line_to(x + w, y + h);
-            pb.line_to(x, y + h);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Pentagon => {
-            let notch = (w * 0.25).min(h * 0.55);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x, y);
-            pb.line_to(x + w - notch, y);
-            pb.line_to(x + w, y + h * 0.5);
-            pb.line_to(x + w - notch, y + h);
-            pb.line_to(x, y + h);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Hexagon => {
-            let dx = (w * 0.22).min(h * 0.5);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + dx, y);
-            pb.line_to(x + w - dx, y);
-            pb.line_to(x + w, y + h * 0.5);
-            pb.line_to(x + w - dx, y + h);
-            pb.line_to(x + dx, y + h);
-            pb.line_to(x, y + h * 0.5);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Octagon => {
-            let d = (w.min(h) * 0.28).max(1.0);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x + d, y);
-            pb.line_to(x + w - d, y);
-            pb.line_to(x + w, y + d);
-            pb.line_to(x + w, y + h - d);
-            pb.line_to(x + w - d, y + h);
-            pb.line_to(x + d, y + h);
-            pb.line_to(x, y + h - d);
-            pb.line_to(x, y + d);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Plus => {
-            let t = w.min(h) * 0.28;
-            let x1 = x + (w - t) * 0.5;
-            let x2 = x1 + t;
-            let y1 = y + (h - t) * 0.5;
-            let y2 = y1 + t;
-            let mut pb = PathBuilder::new();
-            pb.move_to(x1, y);
-            pb.line_to(x2, y);
-            pb.line_to(x2, y1);
-            pb.line_to(x + w, y1);
-            pb.line_to(x + w, y2);
-            pb.line_to(x2, y2);
-            pb.line_to(x2, y + h);
-            pb.line_to(x1, y + h);
-            pb.line_to(x1, y2);
-            pb.line_to(x, y2);
-            pb.line_to(x, y1);
-            pb.line_to(x1, y1);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Chevron => {
-            let notch = (w * 0.22).min(h * 0.55);
-            let mut pb = PathBuilder::new();
-            pb.move_to(x, y);
-            pb.line_to(x + w - notch, y);
-            pb.line_to(x + w, y + h * 0.5);
-            pb.line_to(x + w - notch, y + h);
-            pb.line_to(x, y + h);
-            pb.line_to(x + notch, y + h * 0.5);
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Star5 => {
-            let cx = x + w * 0.5;
-            let cy = y + h * 0.5;
-            let rx = w * 0.5;
-            let ry = h * 0.5;
-            let mut pb = PathBuilder::new();
-            for i in 0..10 {
-                let a = -FRAC_PI_2 + i as f32 * (TAU / 10.0);
-                let m = if i % 2 == 0 { 1.0 } else { 0.4 };
-                let px = cx + rx * m * a.cos();
-                let py = cy + ry * m * a.sin();
-                if i == 0 {
-                    pb.move_to(px, py);
-                } else {
-                    pb.line_to(px, py);
-                }
-            }
-            pb.close();
-            pb.finish()
-        }
-        DecorShape::Callout => {
-            let bh = h * 0.8;
-            let mut pb = PathBuilder::new();
-            pb.move_to(x, y);
-            pb.line_to(x + w, y);
-            pb.line_to(x + w, y + bh);
-            pb.line_to(x + w * 0.35, y + bh);
-            pb.line_to(x + w * 0.18, y + h);
-            pb.line_to(x + w * 0.2, y + bh);
-            pb.line_to(x, y + bh);
-            pb.close();
-            pb.finish()
-        }
-        _ => build_rounded_rect(rect, radius_pt, scale),
-    }
+    let ops = build_decor_shape_ops(rect, shape, radius_pt);
+    path_ops_to_skia(&ops, 0.0, 0.0, scale, scale)
 }
 
 fn build_rounded_rect(rect: Rect, radius_pt: f32, scale: f32) -> Option<SkiaPath> {
-    let x = rect.x * scale;
-    let y = rect.y * scale;
-    let w = rect.width * scale;
-    let h = rect.height * scale;
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let r = (radius_pt * scale).clamp(0.0, (w * 0.5).min(h * 0.5));
-    if r <= 0.25 {
-        return SkiaRect::from_xywh(x, y, w, h).map(PathBuilder::from_rect);
-    }
-    let k = r * 0.552_284_8;
-    let mut pb = PathBuilder::new();
-    pb.move_to(x + r, y);
-    pb.line_to(x + w - r, y);
-    pb.cubic_to(x + w - r + k, y, x + w, y + r - k, x + w, y + r);
-    pb.line_to(x + w, y + h - r);
-    pb.cubic_to(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h);
-    pb.line_to(x + r, y + h);
-    pb.cubic_to(x + r - k, y + h, x, y + h - r + k, x, y + h - r);
-    pb.line_to(x, y + r);
-    pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
-    pb.close();
-    pb.finish()
+    let ops = build_rounded_rect_ops(rect, radius_pt);
+    path_ops_to_skia(&ops, 0.0, 0.0, scale, scale)
 }

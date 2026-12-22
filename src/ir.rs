@@ -1,6 +1,6 @@
 use crate::security::{
-    MAX_CANVAS_PT, MAX_CARDS_COLUMNS, MAX_NODE_DEPTH, MAX_SLIDES, MAX_TABLE_CELLS,
-    MAX_TOTAL_NODES, SecurityError, validate_hyperlink_url,
+    MAX_CANVAS_PT, MAX_CARDS_COLUMNS, MAX_NODE_DEPTH, MAX_SLIDES, MAX_TABLE_CELLS, MAX_TOTAL_NODES,
+    SecurityError, validate_hyperlink_url,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ pub const SLIDE_16_9_WIDTH_PT: f32 = 960.0;
 pub const SLIDE_16_9_HEIGHT_PT: f32 = 540.0;
 
 /// Current Layout IR schema version (backwards-compatible with 0.1.0 documents).
-pub const IR_SCHEMA_VERSION: &str = "0.2.0";
+pub const IR_SCHEMA_VERSION: &str = "1.0.0";
 
 /// Convert typographic points to OOXML EMU (rounded to nearest integer; non-finite clamps to 0).
 #[inline]
@@ -47,7 +47,9 @@ pub fn pt_to_hundredths(pt: f32) -> i32 {
 /// Validation errors for a `Deck` Layout IR document.
 #[derive(Debug, Error)]
 pub enum IrError {
-    #[error("canvas dimensions must be finite and in (0, {MAX_CANVAS_PT}], got {width}x{height} pt")]
+    #[error(
+        "canvas dimensions must be finite and in (0, {MAX_CANVAS_PT}], got {width}x{height} pt"
+    )]
     InvalidCanvas { width: f32, height: f32 },
     #[error("safe_margin must be finite, non-negative, and leave positive drawable area")]
     InvalidSafeMargin,
@@ -66,7 +68,10 @@ pub enum IrError {
     #[error("duplicate node id '{node_id}' in slide '{slide_id}'")]
     DuplicateNodeId { slide_id: String, node_id: String },
     #[error("duplicate connector id '{connector_id}' in slide '{slide_id}'")]
-    DuplicateConnectorId { slide_id: String, connector_id: String },
+    DuplicateConnectorId {
+        slide_id: String,
+        connector_id: String,
+    },
     #[error("invalid hex color '{0}' (expected #RRGGBB or #RRGGBBAA)")]
     InvalidColor(String),
     #[error("gradient in '{0}' must contain at least 2 stops with positions in [0, 1]")]
@@ -168,8 +173,17 @@ impl Deck {
     /// Validate structural invariants, finite numeric bounds, resource caps, colors, and hyperlink URLs.
     pub fn validate(&self) -> Result<(), IrError> {
         let (w, h) = self.canvas.resolved_dimensions();
-        if !w.is_finite() || !h.is_finite() || w <= 0.0 || h <= 0.0 || w > MAX_CANVAS_PT || h > MAX_CANVAS_PT {
-            return Err(IrError::InvalidCanvas { width: w, height: h });
+        if !w.is_finite()
+            || !h.is_finite()
+            || w <= 0.0
+            || h <= 0.0
+            || w > MAX_CANVAS_PT
+            || h > MAX_CANVAS_PT
+        {
+            return Err(IrError::InvalidCanvas {
+                width: w,
+                height: h,
+            });
         }
         check_safe_margin(self.canvas.resolved_safe_margin(), w, h)?;
 
@@ -179,14 +193,38 @@ impl Deck {
         }
         for (v, name) in [
             (self.constraints.min_font_pt, "constraints.min_font_pt"),
-            (self.constraints.min_caption_font_pt, "constraints.min_caption_font_pt"),
-            (self.constraints.min_title_font_pt, "constraints.min_title_font_pt"),
-            (self.constraints.min_contrast_normal, "constraints.min_contrast_normal"),
-            (self.constraints.min_contrast_large, "constraints.min_contrast_large"),
-            (self.constraints.overflow_tolerance_pt, "constraints.overflow_tolerance_pt"),
-            (self.constraints.overlap_tolerance_pt2, "constraints.overlap_tolerance_pt2"),
-            (self.constraints.clip_tolerance_pt, "constraints.clip_tolerance_pt"),
-            (self.constraints.parity_buffer_pct, "constraints.parity_buffer_pct"),
+            (
+                self.constraints.min_caption_font_pt,
+                "constraints.min_caption_font_pt",
+            ),
+            (
+                self.constraints.min_title_font_pt,
+                "constraints.min_title_font_pt",
+            ),
+            (
+                self.constraints.min_contrast_normal,
+                "constraints.min_contrast_normal",
+            ),
+            (
+                self.constraints.min_contrast_large,
+                "constraints.min_contrast_large",
+            ),
+            (
+                self.constraints.overflow_tolerance_pt,
+                "constraints.overflow_tolerance_pt",
+            ),
+            (
+                self.constraints.overlap_tolerance_pt2,
+                "constraints.overlap_tolerance_pt2",
+            ),
+            (
+                self.constraints.clip_tolerance_pt,
+                "constraints.clip_tolerance_pt",
+            ),
+            (
+                self.constraints.parity_buffer_pct,
+                "constraints.parity_buffer_pct",
+            ),
         ] {
             check_finite(v, name)?;
             if v < 0.0 {
@@ -257,7 +295,13 @@ impl Deck {
                 check_finite(conn.bend_pt, &format!("{cctx}.bend_pt"))?;
                 check_finite(conn.label_pos, &format!("{cctx}.label_pos"))?;
                 check_finite(conn.label_offset_pt, &format!("{cctx}.label_offset_pt"))?;
-                for (i, &v) in conn.from.offset_pt.iter().chain(conn.to.offset_pt.iter()).enumerate() {
+                for (i, &v) in conn
+                    .from
+                    .offset_pt
+                    .iter()
+                    .chain(conn.to.offset_pt.iter())
+                    .enumerate()
+                {
                     check_finite(v, &format!("{cctx}.offset_pt[{i}]"))?;
                 }
                 if !(0.0..=1.0).contains(&conn.label_pos) {
@@ -571,9 +615,15 @@ fn validate_node(
                 validate_node(child, slide_id, depth + 1, seen, total_nodes)?;
             }
         }
-        NodeKind::Title { runs, text_style, .. }
-        | NodeKind::Subtitle { runs, text_style, .. }
-        | NodeKind::Body { runs, text_style, .. } => {
+        NodeKind::Title {
+            runs, text_style, ..
+        }
+        | NodeKind::Subtitle {
+            runs, text_style, ..
+        }
+        | NodeKind::Body {
+            runs, text_style, ..
+        } => {
             validate_text_override(text_style.as_ref(), &ctx)?;
             validate_runs(runs, &ctx)?;
         }
@@ -616,7 +666,10 @@ fn validate_node(
             if cell_count > MAX_TABLE_CELLS {
                 return Err(IrError::TableTooLarge(node.id.clone()));
             }
-            for c in [header_fill, zebra_fill, border_color].into_iter().flatten() {
+            for c in [header_fill, zebra_fill, border_color]
+                .into_iter()
+                .flatten()
+            {
                 c.parse_rgba()?;
             }
             validate_text_override(header_text_style.as_ref(), &ctx)?;
@@ -664,7 +717,10 @@ fn validate_node(
                 for (ai, ann) in d.annotations.iter().enumerate() {
                     match ann {
                         ChartAnnotation::HorizontalLine { value, color, .. } => {
-                            check_finite_f64(*value, &format!("{ctx}.data.annotations[{ai}].value"))?;
+                            check_finite_f64(
+                                *value,
+                                &format!("{ctx}.data.annotations[{ai}].value"),
+                            )?;
                             if let Some(c) = color {
                                 c.parse_rgba()?;
                             }
@@ -2355,6 +2411,19 @@ pub struct GradientSpec {
     pub stops: Vec<GradientStop>,
 }
 
+fn representative_stop_rgba(stops: &[GradientStop]) -> Rgba {
+    if stops.is_empty() {
+        Rgba {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        }
+    } else {
+        stops[stops.len() / 2].color.to_rgba_lossy()
+    }
+}
+
 fn default_grad_angle() -> f32 {
     135.0
 }
@@ -2425,22 +2494,8 @@ impl Fill {
     pub fn representative_rgba(&self) -> Rgba {
         match self {
             Fill::Solid(c) => c.to_rgba_lossy(),
-            Fill::Gradient(g) => {
-                let stops = &g.gradient.stops;
-                if stops.is_empty() {
-                    return Rgba { r: 255, g: 255, b: 255, a: 255 };
-                }
-                let mid = &stops[stops.len() / 2];
-                mid.color.to_rgba_lossy()
-            }
-            Fill::Radial(r) => {
-                let stops = &r.radial.stops;
-                if stops.is_empty() {
-                    return Rgba { r: 255, g: 255, b: 255, a: 255 };
-                }
-                let mid = &stops[stops.len() / 2];
-                mid.color.to_rgba_lossy()
-            }
+            Fill::Gradient(g) => representative_stop_rgba(&g.gradient.stops),
+            Fill::Radial(r) => representative_stop_rgba(&r.radial.stops),
         }
     }
 
@@ -2752,7 +2807,10 @@ impl FontWeight {
     }
 
     pub fn is_bold(self) -> bool {
-        matches!(self, FontWeight::SemiBold | FontWeight::Bold | FontWeight::Black)
+        matches!(
+            self,
+            FontWeight::SemiBold | FontWeight::Bold | FontWeight::Black
+        )
     }
 }
 
@@ -3031,9 +3089,8 @@ impl HexColor {
             .0
             .strip_prefix('#')
             .ok_or_else(|| IrError::InvalidColor(self.0.clone()))?;
-        let parse_byte = |s: &str| {
-            u8::from_str_radix(s, 16).map_err(|_| IrError::InvalidColor(self.0.clone()))
-        };
+        let parse_byte =
+            |s: &str| u8::from_str_radix(s, 16).map_err(|_| IrError::InvalidColor(self.0.clone()));
         if !hex.is_ascii() {
             return Err(IrError::InvalidColor(self.0.clone()));
         }
@@ -3084,7 +3141,12 @@ impl Rgba {
         let da = dst.a as f32 / 255.0;
         let out_a = sa + da * (1.0 - sa);
         if out_a <= 0.0 {
-            return Rgba { r: 0, g: 0, b: 0, a: 0 };
+            return Rgba {
+                r: 0,
+                g: 0,
+                b: 0,
+                a: 0,
+            };
         }
         let blend = |sc: u8, dc: u8| -> u8 {
             let v = ((sc as f32) * sa + (dc as f32) * da * (1.0 - sa)) / out_a;

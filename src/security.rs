@@ -105,7 +105,11 @@ pub fn validate_zip_entry_name(name: &str) -> Result<String, SecurityError> {
         return Err(SecurityError::UnsafeArchivePath(name.to_string()));
     }
     let is_dir = name.ends_with('/');
-    let trimmed = if is_dir { &name[..name.len() - 1] } else { name };
+    let trimmed = if is_dir {
+        &name[..name.len() - 1]
+    } else {
+        name
+    };
     if trimmed.is_empty() {
         return Err(SecurityError::UnsafeArchivePath(name.to_string()));
     }
@@ -287,7 +291,12 @@ pub fn reject_xml_dtd_and_check_depth(xml: &str, part: &str) -> Result<(), Secur
 pub fn sanitize_xml_text(s: &str) -> Cow<'_, str> {
     let is_illegal = |c: char| -> bool {
         let u = c as u32;
-        (u <= 0x08) || u == 0x0B || u == 0x0C || (0x0E..=0x1F).contains(&u) || u == 0xFFFE || u == 0xFFFF
+        (u <= 0x08)
+            || u == 0x0B
+            || u == 0x0C
+            || (0x0E..=0x1F).contains(&u)
+            || u == 0xFFFE
+            || u == 0xFFFF
     };
     if s.chars().any(is_illegal) {
         Cow::Owned(s.chars().filter(|&c| !is_illegal(c)).collect())
@@ -381,10 +390,7 @@ pub fn rels_path_for_part(part: &str) -> String {
 /// Allow only safe hyperlink URL schemes (`https://`, `http://`, `mailto:`, or internal `#anchor`).
 pub fn validate_hyperlink_url(url: &str) -> Result<(), SecurityError> {
     let trimmed = url.trim();
-    if trimmed.is_empty()
-        || trimmed.contains('\0')
-        || trimmed.chars().any(|c| c.is_control())
-    {
+    if trimmed.is_empty() || trimmed.contains('\0') || trimmed.chars().any(|c| c.is_control()) {
         return Err(SecurityError::UnsafeUrl(url.to_string()));
     }
     if trimmed.starts_with('#') {
@@ -407,7 +413,14 @@ pub fn resolve_asset_path(
         return Err(SecurityError::UnsafeAssetPath(raw.to_string()));
     }
     let lc = raw.trim().to_ascii_lowercase();
-    for scheme in ["http://", "https://", "file://", "ftp://", "data:", "javascript:"] {
+    for scheme in [
+        "http://",
+        "https://",
+        "file://",
+        "ftp://",
+        "data:",
+        "javascript:",
+    ] {
         if lc.starts_with(scheme) {
             return Err(SecurityError::UnsafeAssetPath(raw.to_string()));
         }

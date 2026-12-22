@@ -2,7 +2,7 @@
 // End-to-end smoke test for the `rust-pptx` npm launcher:
 // 1. Verifies `--version` runs cleanly and exits 0.
 // 2. Verifies non-zero exit code propagation (invalid subcommand).
-// 3. Verifies `mcp` JSON-RPC 2.0 stdio framing (zero stray stdout bytes, initialize + tools/list = 10 tools).
+// 3. Verifies `mcp` JSON-RPC 2.0 stdio framing (zero stray stdout bytes, initialize + tools/list = 13 tools).
 
 import { execFileSync, spawn } from "node:child_process";
 import assert from "node:assert/strict";
@@ -59,7 +59,11 @@ async function testMcpStdio(launcher, env) {
         const toolsResp = JSON.parse(lines[1]);
         assert.equal(toolsResp.id, 2);
         const tools = toolsResp.result?.tools ?? [];
-        assert.equal(tools.length, 12, `expected 12 MCP tools, got ${tools.length}`);
+        assert.equal(tools.length, 13, `expected 13 MCP tools, got ${tools.length}`);
+        assert.ok(
+          tools.some((t) => t.name === "edit_pptx"),
+          "missing v1.0.0 edit_pptx MCP tool"
+        );
         resolve({ server: initResp.result.serverInfo, toolCount: tools.length });
       } catch (err) {
         reject(err);

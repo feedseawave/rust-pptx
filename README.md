@@ -1,6 +1,6 @@
 # rust-pptx
 
-**A single ~8 MiB pure-Rust layout, audit, and export engine for native `.pptx`, `.svg`, `.png`, and searchable `.pdf` — built for AI agents and deterministic publishing.**
+**A single ~8.6 MiB pure-Rust layout, audit, surgical `.pptx` edit, and 4-format export engine for native `.pptx`, `.svg`, `.png`, and searchable `.pdf` — built for AI agents and deterministic publishing.**
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -8,7 +8,7 @@
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#1-install-or-run)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbid-brightgreen.svg)](Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE-MIT)
-[![MCP Ready](https://img.shields.io/badge/MCP-12%20tools%20built--in-6366f1.svg)](#mcp-server-claude-desktop--cursor)
+[![MCP Ready](https://img.shields.io/badge/MCP-13%20tools%20built--in-6366f1.svg)](#mcp-server-claude-desktop--cursor)
 
 ---
 
@@ -17,19 +17,20 @@
 </p>
 
 > **Zero Figma. Zero headless Chrome. Zero LibreOffice. Zero Python.**
-> Every piece above — starting with an *Economist*-style editorial whitepaper spread and a Swiss Bauhaus A4 poster, alongside a *Nature*-style multi-panel figure, a *Linear*-style dark telemetry card, and a CAD redline UI spec — is also built right into the binary as a **parameterized Studio Template** (`rust-pptx template build`) and compiles to **native editable PPTX + SVG + 2× PNG + Ctrl+F searchable PDF** in **~100–350 ms** using a single ~6.5–8.5 MiB binary (7.97 MiB on Windows x64).
+> Every piece above — starting with an *Economist*-style editorial whitepaper spread and a Swiss Bauhaus A4 poster, alongside a *Nature*-style multi-panel figure, a *Linear*-style dark telemetry card, and a CAD redline UI spec — is also built right into the binary as a **parameterized Studio Template** (`rust-pptx template build`) and compiles to **native editable PPTX + SVG + 2× PNG + Ctrl+F searchable PDF** in **~100–350 ms** using a single ~7–9 MiB binary (8.57 MiB on Windows x64).
 
 ---
 
 ## Why This Exists
 
-When LLMs generate slides with `python-pptx` or blind-write raw SVG, the same failures happen over and over:
+When LLMs generate slides with `python-pptx`, edit existing corporate decks, or blind-write raw SVG, the same failures happen over and over:
 
 1. **Text overflows and collides across shapes** — LLMs guess bounding boxes without measuring real CJK + Latin font metrics, and PowerPoint's proportional line spacing (`spcPct`) drifts silently across Windows, macOS, WPS, and LibreOffice.
-2. **Arrows pierce unrelated boxes & labels overlap lines** — raw SVG has no constraint solver or geometric routing check.
-3. **Heavyweight toolchains** — previewing `.pptx` via LibreOffice + Poppler or calling Figma Desktop MCP requires 1–2 GB of runtime dependencies, desktop auth, and multi-second latency per iteration.
+2. **Editing existing `.pptx` decks breaks them** — naive XML scripts desync chart caches from embedded `.xlsx` workbooks, corrupt `rowSpan`/`vMerge` tables, stretch replacement images, leave dangling `<p:timing>` animation references that trigger PowerPoint repair dialogs, or wipe untouched masters and transitions.
+3. **Arrows pierce unrelated boxes & labels overlap lines** — raw SVG has no constraint solver or geometric routing check.
+4. **Heavyweight toolchains** — previewing `.pptx` via LibreOffice + Poppler or calling Figma Desktop MCP requires 1–2 GB of runtime dependencies, desktop auth, and multi-second latency per iteration.
 
-`rust-pptx` replaces that pipeline with **one deterministic core, four outputs, and a `--critique` / `--auto-patch` self-healing loop**:
+`rust-pptx` replaces that pipeline with **one deterministic core, four outputs, transactional surgical `.pptx` editing, and a `--critique` / `--auto-patch` self-healing loop**:
 
 <p align="center">
   <img src="docs/assets/critique-before-after.png" alt="Deterministic critique and auto-patch healing 7 layout errors in 16.8ms" width="100%"/>
@@ -43,12 +44,12 @@ In the real run above, `rust-pptx` detected **7 errors** (`TEXT_OVERFLOW`, `ELEM
 
 | Capability | `rust-pptx` | `python-pptx` + LibreOffice | Figma Desktop MCP | Raw LLM SVG |
 |---|---|---|---|---|
-| **Runtime footprint** | **~6.5–8.5 MiB** single binary (7.97 MiB win64) | ~1.5 GB (Python + LO + JVM/fonts) | Heavy desktop app + OAuth | None, but no layout engine |
+| **Runtime footprint** | **~7–9 MiB** single binary (8.57 MiB win64) | ~1.5 GB (Python + LO + JVM/fonts) | Heavy desktop app + OAuth | None, but no layout engine |
 | **End-to-end 4-format export** | **~100–350 ms** (SVG + 2× PNG + PDF + PPTX) | 3–12 s (cold headless LO) | Seconds + network round-trips | Unmeasured |
-| **Anti-overlap & self-healing** | **`--critique` (9 issue codes) + `--auto-patch`** | None | Manual | None |
+| **Anti-overlap & self-healing** | **`--critique` (9 issue codes) + `--auto-patch` + scoped reflow** | None | Manual | None |
 | **CJK + Latin exact shaping** | `cosmic-text` + explicit `--font-dir` + cross-OS font aliases | OS-dependent drift | Desktop fonts only | Guessed char widths |
-| **Editable `.pptx` + Searchable `.pdf`** | Native OOXML (patterns, splines, error bars, overlays) + subsetted PDF | PPTX only (LO PDF drifts) | Export-only | SVG only |
-| **AI Agent interface** | **12 built-in stdio MCP tools** + 5 parameterized Studio Templates + JSON Schemas | Custom glue code | Desktop-bound | Prompt-only |
+| **Editable `.pptx` + Surgical Editing** | Native OOXML + **transactional `rust-pptx edit`** (charts+Excel dual-sync, merge-safe tables, byte-exact untouched slides) + subsetted PDF | PPTX only (manual XML hacks break Excel/merges) | Export-only | SVG only |
+| **AI Agent interface** | **13 built-in stdio MCP tools** + 5 Studio Templates + 4 frozen `v1.0.0` JSON Schemas | Custom glue code | Desktop-bound | Prompt-only |
 
 ---
 
@@ -121,9 +122,25 @@ rust-pptx build examples/sample_deck.json \
 
 For information-dense one-pagers or dashboards, use `--density-preset executive-dense` (or `"constraints": { "preset": "executive_dense" }` in JSON — allows `8.5pt` body, `7.5pt` caption, `16pt` title, and `25–90%` density while still rejecting overlaps/overflows) or `academic-figure`. Omit `--max-image-dpi` to preserve original lossless image bytes verbatim.
 
-### 5. Inspect, Fix, or Edit an Existing `.pptx`
+### 5. Surgically Edit, Fix, or Inspect an Existing `.pptx` (`v1.0.0`)
+
+`rust-pptx edit` executes a declarative, transactional **`PptxEditPlan`** (`schemas/pptx-edit-plan.schema.json`) directly on any existing corporate or PowerPoint-authored `.pptx` via **Surgical XML Patching** — untouched slides, themes, masters, `<p:timing>` animations, `<p:transition>` effects, comments, and `<p:extLst>` vendor extensions are preserved **byte-for-byte**:
 
 ```bash
+# Transactional surgical edit: dual-sync charts + embedded Excel, mutate merged tables,
+# replace images (WebP/GIF/PNG/JPEG/SVG), insert theme-inheriting IR nodes/slides,
+# delete animated shapes safely, run scoped reflow, and render before/after diff PNGs
+rust-pptx edit corp_deck.pptx \
+  --ops edit_plan.json \
+  -o corp_deck.updated.pptx \
+  --auto-fix-scope modified \
+  --diff-dir out/diffs \
+  --report out/edit_report.json \
+  --system-fonts
+
+# One-liner aspect-ratio-safe image replacement (auto-recomputes <a:srcRect>, preserves shared media)
+rust-pptx replace-image deck.pptx --slide 0 --shape-name "HeroImage" --image hero.webp --fit cover --max-image-dpi 220 -o out.pptx
+
 # Audit and repair an existing PowerPoint deck in place (fixes overlap, overflow, spcPct drift)
 rust-pptx fix broken.pptx -o fixed.pptx --system-fonts
 
@@ -138,11 +155,13 @@ rust-pptx clean deck.pptx -o slim.pptx --max-image-dpi 220
 rust-pptx validate slim.pptx --critique --strict --system-fonts
 ```
 
+Supported atomic `PptxEditPlan` operations (11): `update_text` (style-preserving + cross-run `{{vars}}`), `set_bounds` (coords, rotation, `z_order`), `set_style`, `update_table` (cells, style-cloned row append/insert, `rowSpan`/`vMerge`-safe row deletion, column widths), `update_chart` (chart XML + **embedded `.xlsx` workbook dual-sync**), `replace_image` (aspect-safe `<a:srcRect>` + WebP/GIF), `insert_node` (theme inheritance + automatic largest-free-space placement), `insert_slide_from_ir`, `delete_shape` (prunes dangling `<p:timing>` `<p:spTgt>` animation refs), `delete_slide`, and `update_notes` (auto-synthesizes `notesMaster` + dedicated `theme2.xml`). Targets support `shape_id`, `shape_name`, `placeholder_type`, `text_contains`, `kind`, nested `group_path` (`<p:grpSp>`), and `occurrence`.
+
 ---
 
 ## MCP Server (Claude Desktop / Cursor / Agents)
 
-`rust-pptx` ships a zero-dependency stdio JSON-RPC 2.0 MCP server exposing **12 structured tools** (`get_schemas`, `list_templates`, `build_from_template`, `build_figure`, `critique_figure`, `build_deck`, `critique_deck`, `fix_pptx`, `render_pptx`, `inspect_pptx`, `replace_pptx`, `validate_pptx`):
+`rust-pptx` ships a zero-dependency stdio JSON-RPC 2.0 MCP server exposing **13 structured tools** (`get_schemas`, `list_templates`, `build_from_template`, `build_figure`, `critique_figure`, `build_deck`, `critique_deck`, `edit_pptx`, `fix_pptx`, `render_pptx`, `inspect_pptx`, `replace_pptx`, `validate_pptx`):
 
 ```json
 {
@@ -158,7 +177,7 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 *(If you installed the standalone Rust binary on `PATH`, set `"command": "rust-pptx"` and omit `"-y", "rust-pptx"`.)*
 
 - `--root <dir>` strictly jails every per-request file path and asset reference inside `<dir>` (traversal, symlink escapes, and oversized JSON-RPC frames > 16 MiB are rejected).
-- Export Draft 2020-12 JSON Schemas for prompt grounding via `rust-pptx schema --out-dir schemas`.
+- Export all **4 frozen `v1.0.0` Draft 2020-12 JSON Schemas** (`layout-ir`, `figure`, `critique-report`, `pptx-edit-plan`) for prompt grounding via `rust-pptx schema --out-dir schemas`.
 - See [skills/rust-pptx/SKILL.md](skills/rust-pptx/SKILL.md) for a drop-in Agent Skill definition.
 
 ---
@@ -218,11 +237,11 @@ All 5 source JSONs live in `examples/` and pass `--strict --fail-on-critique` wi
 
 ## Engineering Verification
 
-- **Memory safety & panic discipline**: `#![forbid(unsafe_code)]` crate-wide; **0** `.unwrap()`, `.expect()`, or `unsafe` blocks across `src/*.rs`.
-- **Cross-OS CI & release hard gate**: **42/42** integration & unit tests passing with `RUST_PPTX_REQUIRE_FONTS=1` enforced on Ubuntu (Liberation/DejaVu/Noto/Noto-CJK installed), macOS, and Windows — zero silently skipped font tests, automated byte-for-byte JSON Schema drift checks against `schemas/*.json`, and a mandatory 3-OS `verify` gate in `.github/workflows/release.yml` that blocks any binary or npm release unless every OS passes `--locked` Clippy, tests, and npm smoke checks.
+- **Memory safety & panic discipline**: `#![forbid(unsafe_code)]` crate-wide; **0** `.unwrap()`, `.expect()`, or `unsafe` blocks across `src/**/*.rs`.
+- **Test suite, LLVM coverage & 3-OS release gate**: **58/58** integration & unit tests passing with `RUST_PPTX_REQUIRE_FONTS=1` enforced on Ubuntu (Liberation/DejaVu/Noto/Noto-CJK installed), macOS, and Windows (**94.47% LLVM line coverage** / **91.48% region** / **91.48% function**, with all 26/26 modules >= `91.2%`), zero silently skipped font tests, automated byte-for-byte JSON Schema drift checks across all 4 frozen `v1.0.0` schemas (`schemas/*.json`), and a mandatory 3-OS `verify` gate in `.github/workflows/release.yml` that blocks any binary or npm release unless every OS passes `--locked` Clippy, tests, and npm smoke checks.
 - **Fuzzing**: 10,000-iteration 16-thread fuzz harness (`examples/fuzz_runner.rs`) across 36 real-world + mutated PPTX seeds (`2,718 exec/s`, 0 crashes).
-- **Real PowerPoint 16.0 COM visual parity**: All 5 built-in Studio Template `.pptx` exports plus WebP (opaque + RGBA alpha), GIF, and `--max-image-dpi 220` / `clean --max-image-dpi 220` decks opened and PNG-exported via PowerPoint 16.0 COM with 0 repair prompts and verified visually; pure-Rust PDFs verified for Type0/CIDFontType2 + ToUnicode CMap Ctrl+F text extraction across Latin + CJK.
-- **Minimal feature & clean crate packaging**: `cargo check --no-default-features` compiles cleanly with 0 warnings, and `Cargo.toml` excludes docs/scripts/fixtures (`cargo package --list` ships 63 core files).
+- **Real PowerPoint 16.0 COM visual & round-trip parity**: All 5 built-in Studio Templates, WebP/GIF/`--max-image-dpi 220` decks, AND a **5-slide, 150→155-shape, 12-chart+Excel, 35-op surgical torture test** covering all 11 `EditOp` types (SHA-256 byte-exact untouched control slide, 12 dual-synced `.xlsx` workbooks, merged-table anchor deletion & row insertion, 4K→220 DPI 98.6% image compression, transparent WebP/GIF replacement, `<p:timing>`-safe shape deletion, theme-inheriting IR node/slide insertion, notes synthesis, and scoped `modified`-only reflow) reopened and PNG-exported via PowerPoint 16.0 COM with **0 repair prompts**; pure-Rust PDFs verified for Type0/CIDFontType2 + ToUnicode CMap Ctrl+F text extraction across Latin + CJK.
+- **Minimal feature & clean crate packaging**: `cargo check --no-default-features` compiles cleanly with 0 warnings, and `Cargo.toml` excludes docs/scripts/fixtures (`cargo package --list` ships 70 core files).
 
 ---
 

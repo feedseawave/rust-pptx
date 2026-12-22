@@ -18,7 +18,9 @@ const TPL_CAD: &str = include_str!("templates_data/cad_redline_spec.json");
 
 #[derive(Debug, Error)]
 pub enum TemplateError {
-    #[error("unknown template '{0}' (available: economist_spread, nature_multipanel, linear_kpi_card, bauhaus_poster, cad_redline_spec)")]
+    #[error(
+        "unknown template '{0}' (available: economist_spread, nature_multipanel, linear_kpi_card, bauhaus_poster, cad_redline_spec)"
+    )]
     UnknownTemplate(String),
     #[error("invalid template parameters: {0}")]
     InvalidParams(String),
@@ -52,30 +54,126 @@ pub fn list_templates() -> Vec<TemplateInfo> {
             description: "Warm archival editorial briefing spread with vermilion slug bar, Georgia serif headline, smooth forecast-band line chart + ceiling threshold, crimson pull-quote, horizontal bar chart, and Booktabs 3-line summary table.",
             canvas_pt: [760, 484],
             parameters: vec![
-                TemplateParamDoc { key: "kicker", kind: "string", description: "Uppercase top-left crimson section kicker." },
-                TemplateParamDoc { key: "folio", kind: "string", description: "Top-right issue/date/page folio string." },
-                TemplateParamDoc { key: "title", kind: "string", description: "Main Georgia Bold serif headline." },
-                TemplateParamDoc { key: "subtitle", kind: "string", description: "Italic deck subtitle beneath the headline." },
-                TemplateParamDoc { key: "chart_title", kind: "string", description: "Primary left-panel line chart title." },
-                TemplateParamDoc { key: "y_axis_label", kind: "string", description: "Top-left Tufte Y-axis unit label." },
-                TemplateParamDoc { key: "x_axis_label", kind: "string", description: "Centered X-axis label." },
-                TemplateParamDoc { key: "categories", kind: "string[]", description: "X-axis category ticks for the primary line chart." },
-                TemplateParamDoc { key: "series", kind: "ChartSeries[]", description: "Line series array (`{name, values, color?, dashed?, error_low?, error_high?}`)." },
-                TemplateParamDoc { key: "forecast_start", kind: "number", description: "0-based start index for shaded vertical forecast band." },
-                TemplateParamDoc { key: "forecast_end", kind: "number", description: "0-based end index for shaded vertical forecast band." },
-                TemplateParamDoc { key: "forecast_label", kind: "string", description: "Label centered at top of forecast band." },
-                TemplateParamDoc { key: "ceiling_value", kind: "number", description: "Y-value for horizontal dashed threshold rule." },
-                TemplateParamDoc { key: "ceiling_label", kind: "string", description: "Label above horizontal threshold rule." },
-                TemplateParamDoc { key: "callout_metric", kind: "string", description: "Big crimson pull-quote hero number (e.g. `2.8×`)." },
-                TemplateParamDoc { key: "callout_label", kind: "string", description: "Short bold label next to pull-quote metric." },
-                TemplateParamDoc { key: "callout_body", kind: "string", description: "Italic editorial takeaway paragraph beneath pull-quote." },
-                TemplateParamDoc { key: "bar_title", kind: "string", description: "Right-column horizontal bar chart title." },
-                TemplateParamDoc { key: "bar_categories", kind: "string[]", description: "Horizontal bar labels." },
-                TemplateParamDoc { key: "bar_values", kind: "number[]", description: "Horizontal bar numeric values." },
-                TemplateParamDoc { key: "table_headers", kind: "string[]", description: "Bottom-right Booktabs table column headers." },
-                TemplateParamDoc { key: "table_rows", kind: "string[][]", description: "Bottom-right Booktabs table rows." },
-                TemplateParamDoc { key: "source", kind: "string", description: "Bottom archival source & methodology footnote." },
-                TemplateParamDoc { key: "node_overrides", kind: "Record<string, string>", description: "Optional raw `node_id -> text` overrides." },
+                TemplateParamDoc {
+                    key: "kicker",
+                    kind: "string",
+                    description: "Uppercase top-left crimson section kicker.",
+                },
+                TemplateParamDoc {
+                    key: "folio",
+                    kind: "string",
+                    description: "Top-right issue/date/page folio string.",
+                },
+                TemplateParamDoc {
+                    key: "title",
+                    kind: "string",
+                    description: "Main Georgia Bold serif headline.",
+                },
+                TemplateParamDoc {
+                    key: "subtitle",
+                    kind: "string",
+                    description: "Italic deck subtitle beneath the headline.",
+                },
+                TemplateParamDoc {
+                    key: "chart_title",
+                    kind: "string",
+                    description: "Primary left-panel line chart title.",
+                },
+                TemplateParamDoc {
+                    key: "y_axis_label",
+                    kind: "string",
+                    description: "Top-left Tufte Y-axis unit label.",
+                },
+                TemplateParamDoc {
+                    key: "x_axis_label",
+                    kind: "string",
+                    description: "Centered X-axis label.",
+                },
+                TemplateParamDoc {
+                    key: "categories",
+                    kind: "string[]",
+                    description: "X-axis category ticks for the primary line chart.",
+                },
+                TemplateParamDoc {
+                    key: "series",
+                    kind: "ChartSeries[]",
+                    description: "Line series array (`{name, values, color?, dashed?, error_low?, error_high?}`).",
+                },
+                TemplateParamDoc {
+                    key: "forecast_start",
+                    kind: "number",
+                    description: "0-based start index for shaded vertical forecast band.",
+                },
+                TemplateParamDoc {
+                    key: "forecast_end",
+                    kind: "number",
+                    description: "0-based end index for shaded vertical forecast band.",
+                },
+                TemplateParamDoc {
+                    key: "forecast_label",
+                    kind: "string",
+                    description: "Label centered at top of forecast band.",
+                },
+                TemplateParamDoc {
+                    key: "ceiling_value",
+                    kind: "number",
+                    description: "Y-value for horizontal dashed threshold rule.",
+                },
+                TemplateParamDoc {
+                    key: "ceiling_label",
+                    kind: "string",
+                    description: "Label above horizontal threshold rule.",
+                },
+                TemplateParamDoc {
+                    key: "callout_metric",
+                    kind: "string",
+                    description: "Big crimson pull-quote hero number (e.g. `2.8×`).",
+                },
+                TemplateParamDoc {
+                    key: "callout_label",
+                    kind: "string",
+                    description: "Short bold label next to pull-quote metric.",
+                },
+                TemplateParamDoc {
+                    key: "callout_body",
+                    kind: "string",
+                    description: "Italic editorial takeaway paragraph beneath pull-quote.",
+                },
+                TemplateParamDoc {
+                    key: "bar_title",
+                    kind: "string",
+                    description: "Right-column horizontal bar chart title.",
+                },
+                TemplateParamDoc {
+                    key: "bar_categories",
+                    kind: "string[]",
+                    description: "Horizontal bar labels.",
+                },
+                TemplateParamDoc {
+                    key: "bar_values",
+                    kind: "number[]",
+                    description: "Horizontal bar numeric values.",
+                },
+                TemplateParamDoc {
+                    key: "table_headers",
+                    kind: "string[]",
+                    description: "Bottom-right Booktabs table column headers.",
+                },
+                TemplateParamDoc {
+                    key: "table_rows",
+                    kind: "string[][]",
+                    description: "Bottom-right Booktabs table rows.",
+                },
+                TemplateParamDoc {
+                    key: "source",
+                    kind: "string",
+                    description: "Bottom archival source & methodology footnote.",
+                },
+                TemplateParamDoc {
+                    key: "node_overrides",
+                    kind: "Record<string, string>",
+                    description: "Optional raw `node_id -> text` overrides.",
+                },
             ],
             example_params: json!({
                 "kicker": "SPECIAL BRIEFING · CLOUD ECONOMICS",
@@ -95,18 +193,66 @@ pub fn list_templates() -> Vec<TemplateInfo> {
             description: "Dark obsidian benchmark card with radial ambient glow, architectural dot grid, 3 top KPI tiles, horizontal latency bar chart, and Booktabs telemetry matrix.",
             canvas_pt: [640, 416],
             parameters: vec![
-                TemplateParamDoc { key: "kicker", kind: "string", description: "Top-left monospace metadata kicker." },
-                TemplateParamDoc { key: "badge", kind: "string", description: "Top-right hardware/config badge." },
-                TemplateParamDoc { key: "title", kind: "string", description: "Main bold card title." },
-                TemplateParamDoc { key: "kpis", kind: "{label, value, unit?, sub?}[]", description: "Up to 3 top KPI tiles." },
-                TemplateParamDoc { key: "chart_title", kind: "string", description: "Bottom-left horizontal bar chart title." },
-                TemplateParamDoc { key: "chart_categories", kind: "string[]", description: "Engine/variant labels for horizontal bar chart." },
-                TemplateParamDoc { key: "chart_values", kind: "number[]", description: "Numeric metric values for horizontal bar chart." },
-                TemplateParamDoc { key: "table_title", kind: "string", description: "Bottom-right telemetry matrix heading." },
-                TemplateParamDoc { key: "table_headers", kind: "string[]", description: "Telemetry matrix column headers." },
-                TemplateParamDoc { key: "table_rows", kind: "string[][]", description: "Telemetry matrix rows." },
-                TemplateParamDoc { key: "footer", kind: "string", description: "Bottom benchmark methodology line." },
-                TemplateParamDoc { key: "node_overrides", kind: "Record<string, string>", description: "Optional raw `node_id -> text` overrides." },
+                TemplateParamDoc {
+                    key: "kicker",
+                    kind: "string",
+                    description: "Top-left monospace metadata kicker.",
+                },
+                TemplateParamDoc {
+                    key: "badge",
+                    kind: "string",
+                    description: "Top-right hardware/config badge.",
+                },
+                TemplateParamDoc {
+                    key: "title",
+                    kind: "string",
+                    description: "Main bold card title.",
+                },
+                TemplateParamDoc {
+                    key: "kpis",
+                    kind: "{label, value, unit?, sub?}[]",
+                    description: "Up to 3 top KPI tiles.",
+                },
+                TemplateParamDoc {
+                    key: "chart_title",
+                    kind: "string",
+                    description: "Bottom-left horizontal bar chart title.",
+                },
+                TemplateParamDoc {
+                    key: "chart_categories",
+                    kind: "string[]",
+                    description: "Engine/variant labels for horizontal bar chart.",
+                },
+                TemplateParamDoc {
+                    key: "chart_values",
+                    kind: "number[]",
+                    description: "Numeric metric values for horizontal bar chart.",
+                },
+                TemplateParamDoc {
+                    key: "table_title",
+                    kind: "string",
+                    description: "Bottom-right telemetry matrix heading.",
+                },
+                TemplateParamDoc {
+                    key: "table_headers",
+                    kind: "string[]",
+                    description: "Telemetry matrix column headers.",
+                },
+                TemplateParamDoc {
+                    key: "table_rows",
+                    kind: "string[][]",
+                    description: "Telemetry matrix rows.",
+                },
+                TemplateParamDoc {
+                    key: "footer",
+                    kind: "string",
+                    description: "Bottom benchmark methodology line.",
+                },
+                TemplateParamDoc {
+                    key: "node_overrides",
+                    kind: "Record<string, string>",
+                    description: "Optional raw `node_id -> text` overrides.",
+                },
             ],
             example_params: json!({
                 "title": "Rust Layout Engine End-to-End Benchmark",
@@ -126,15 +272,51 @@ pub fn list_templates() -> Vec<TemplateInfo> {
             description: "Publication-ready 3-panel scientific figure combining a top architecture flow diagram (a), smooth scaling curves with ±1σ confidence ribbons (b), grouped benchmark bars with error whiskers (c), and a serif journal caption.",
             canvas_pt: [620, 420],
             parameters: vec![
-                TemplateParamDoc { key: "panel_a_title", kind: "string", description: "Heading for top architecture panel (a)." },
-                TemplateParamDoc { key: "panel_b_title", kind: "string", description: "Title for bottom-left scaling curve chart (b)." },
-                TemplateParamDoc { key: "panel_c_title", kind: "string", description: "Title for bottom-right grouped bar chart (c)." },
-                TemplateParamDoc { key: "b_categories", kind: "string[]", description: "X-axis categories for panel (b)." },
-                TemplateParamDoc { key: "b_series", kind: "ChartSeries[]", description: "Series for panel (b) (`{name, values, error_low?, error_high?, color?, dashed?}`)." },
-                TemplateParamDoc { key: "c_categories", kind: "string[]", description: "X-axis benchmark names for panel (c)." },
-                TemplateParamDoc { key: "c_series", kind: "ChartSeries[]", description: "Series for panel (c) (`{name, values, error_low?, error_high?, color?}`)." },
-                TemplateParamDoc { key: "caption", kind: "string", description: "Full bottom journal figure caption." },
-                TemplateParamDoc { key: "node_overrides", kind: "Record<string, string>", description: "Optional raw `node_id -> text` overrides (e.g. `tok-in`, `norm`, `router`, `exp-1`..`exp-4`, `tok-out`)." },
+                TemplateParamDoc {
+                    key: "panel_a_title",
+                    kind: "string",
+                    description: "Heading for top architecture panel (a).",
+                },
+                TemplateParamDoc {
+                    key: "panel_b_title",
+                    kind: "string",
+                    description: "Title for bottom-left scaling curve chart (b).",
+                },
+                TemplateParamDoc {
+                    key: "panel_c_title",
+                    kind: "string",
+                    description: "Title for bottom-right grouped bar chart (c).",
+                },
+                TemplateParamDoc {
+                    key: "b_categories",
+                    kind: "string[]",
+                    description: "X-axis categories for panel (b).",
+                },
+                TemplateParamDoc {
+                    key: "b_series",
+                    kind: "ChartSeries[]",
+                    description: "Series for panel (b) (`{name, values, error_low?, error_high?, color?, dashed?}`).",
+                },
+                TemplateParamDoc {
+                    key: "c_categories",
+                    kind: "string[]",
+                    description: "X-axis benchmark names for panel (c).",
+                },
+                TemplateParamDoc {
+                    key: "c_series",
+                    kind: "ChartSeries[]",
+                    description: "Series for panel (c) (`{name, values, error_low?, error_high?, color?}`).",
+                },
+                TemplateParamDoc {
+                    key: "caption",
+                    kind: "string",
+                    description: "Full bottom journal figure caption.",
+                },
+                TemplateParamDoc {
+                    key: "node_overrides",
+                    kind: "Record<string, string>",
+                    description: "Optional raw `node_id -> text` overrides (e.g. `tok-in`, `norm`, `router`, `exp-1`..`exp-4`, `tok-out`).",
+                },
             ],
             example_params: json!({
                 "panel_a_title": "Adaptive Speculative Decoding Pipeline (Draft=1.5B, Target=70B)",
@@ -149,20 +331,76 @@ pub fn list_templates() -> Vec<TemplateInfo> {
             description: "Archival A4 exhibition poster featuring constructivist geometric composition, diagonal-hatch caption field, tight heavy display typography, and 3-column metadata + schedule table.",
             canvas_pt: [595, 842],
             parameters: vec![
-                TemplateParamDoc { key: "top_left", kind: "string", description: "Top-left venue/institution header." },
-                TemplateParamDoc { key: "top_right", kind: "string", description: "Top-right edition/exhibition number." },
-                TemplateParamDoc { key: "headline", kind: "string", description: "54pt tight heavy uppercase display title (supports `\\n`)." },
-                TemplateParamDoc { key: "subhead_left", kind: "string", description: "Italic serif subtitle left segment." },
-                TemplateParamDoc { key: "subhead_right", kind: "string", description: "Crimson bold subtitle right segment." },
-                TemplateParamDoc { key: "dates_title", kind: "string", description: "Column 1 heading (e.g. `DATES & VENUES`)." },
-                TemplateParamDoc { key: "dates_body", kind: "string", description: "Column 1 multiline schedule/address text." },
-                TemplateParamDoc { key: "note_title", kind: "string", description: "Column 2 heading (e.g. `CURATORIAL NOTE`)." },
-                TemplateParamDoc { key: "note_body", kind: "string", description: "Column 2 curatorial statement text." },
-                TemplateParamDoc { key: "program_headers", kind: "string[]", description: "Column 3 table headers." },
-                TemplateParamDoc { key: "program_rows", kind: "string[][]", description: "Column 3 program table rows." },
-                TemplateParamDoc { key: "footer_left", kind: "string", description: "Bottom-left opening hours / admission line." },
-                TemplateParamDoc { key: "footer_right", kind: "string", description: "Bottom-right ISBN / colophon." },
-                TemplateParamDoc { key: "node_overrides", kind: "Record<string, string>", description: "Optional raw `node_id -> text` overrides." },
+                TemplateParamDoc {
+                    key: "top_left",
+                    kind: "string",
+                    description: "Top-left venue/institution header.",
+                },
+                TemplateParamDoc {
+                    key: "top_right",
+                    kind: "string",
+                    description: "Top-right edition/exhibition number.",
+                },
+                TemplateParamDoc {
+                    key: "headline",
+                    kind: "string",
+                    description: "54pt tight heavy uppercase display title (supports `\\n`).",
+                },
+                TemplateParamDoc {
+                    key: "subhead_left",
+                    kind: "string",
+                    description: "Italic serif subtitle left segment.",
+                },
+                TemplateParamDoc {
+                    key: "subhead_right",
+                    kind: "string",
+                    description: "Crimson bold subtitle right segment.",
+                },
+                TemplateParamDoc {
+                    key: "dates_title",
+                    kind: "string",
+                    description: "Column 1 heading (e.g. `DATES & VENUES`).",
+                },
+                TemplateParamDoc {
+                    key: "dates_body",
+                    kind: "string",
+                    description: "Column 1 multiline schedule/address text.",
+                },
+                TemplateParamDoc {
+                    key: "note_title",
+                    kind: "string",
+                    description: "Column 2 heading (e.g. `CURATORIAL NOTE`).",
+                },
+                TemplateParamDoc {
+                    key: "note_body",
+                    kind: "string",
+                    description: "Column 2 curatorial statement text.",
+                },
+                TemplateParamDoc {
+                    key: "program_headers",
+                    kind: "string[]",
+                    description: "Column 3 table headers.",
+                },
+                TemplateParamDoc {
+                    key: "program_rows",
+                    kind: "string[][]",
+                    description: "Column 3 program table rows.",
+                },
+                TemplateParamDoc {
+                    key: "footer_left",
+                    kind: "string",
+                    description: "Bottom-left opening hours / admission line.",
+                },
+                TemplateParamDoc {
+                    key: "footer_right",
+                    kind: "string",
+                    description: "Bottom-right ISBN / colophon.",
+                },
+                TemplateParamDoc {
+                    key: "node_overrides",
+                    kind: "Record<string, string>",
+                    description: "Optional raw `node_id -> text` overrides.",
+                },
             ],
             example_params: json!({
                 "top_left": "RUST SYSTEMS SYMPOSIUM · ZÜRICH",
@@ -178,17 +416,61 @@ pub fn list_templates() -> Vec<TemplateInfo> {
             description: "Blueprint cross-grid engineering spec framing a desktop observability shell with 3 KPI tiles, smooth spline latency stream, log table, crimson anchor-locked redline callouts, and engineering title block.",
             canvas_pt: [760, 484],
             parameters: vec![
-                TemplateParamDoc { key: "top_left", kind: "string", description: "Top-left specification banner text." },
-                TemplateParamDoc { key: "top_right", kind: "string", description: "Top-right grid tolerance / projection metadata." },
-                TemplateParamDoc { key: "window_title", kind: "string", description: "Mock desktop window titlebar text." },
-                TemplateParamDoc { key: "kpis", kind: "{label, value}[]", description: "Up to 3 telemetry tiles inside the app shell (`kpi-p50`, `kpi-p99`, `kpi-err`)." },
-                TemplateParamDoc { key: "stream_title", kind: "string", description: "Title of the embedded spline chart." },
-                TemplateParamDoc { key: "stream_values", kind: "number[]", description: "Primary time-series values for the embedded spline chart." },
-                TemplateParamDoc { key: "table_headers", kind: "string[]", description: "Embedded log table column headers." },
-                TemplateParamDoc { key: "table_rows", kind: "string[][]", description: "Embedded log table rows." },
-                TemplateParamDoc { key: "drawing_no", kind: "string", description: "Bottom-right engineering drawing number." },
-                TemplateParamDoc { key: "spec_subtitle", kind: "string", description: "Bottom-right titleblock subtitle." },
-                TemplateParamDoc { key: "node_overrides", kind: "Record<string, string>", description: "Optional raw `node_id -> text` overrides (including callout IDs `dim-l-rail`, `dim-r-cmd`, `dim-r-chart`, `dim-r-tbl`)." },
+                TemplateParamDoc {
+                    key: "top_left",
+                    kind: "string",
+                    description: "Top-left specification banner text.",
+                },
+                TemplateParamDoc {
+                    key: "top_right",
+                    kind: "string",
+                    description: "Top-right grid tolerance / projection metadata.",
+                },
+                TemplateParamDoc {
+                    key: "window_title",
+                    kind: "string",
+                    description: "Mock desktop window titlebar text.",
+                },
+                TemplateParamDoc {
+                    key: "kpis",
+                    kind: "{label, value}[]",
+                    description: "Up to 3 telemetry tiles inside the app shell (`kpi-p50`, `kpi-p99`, `kpi-err`).",
+                },
+                TemplateParamDoc {
+                    key: "stream_title",
+                    kind: "string",
+                    description: "Title of the embedded spline chart.",
+                },
+                TemplateParamDoc {
+                    key: "stream_values",
+                    kind: "number[]",
+                    description: "Primary time-series values for the embedded spline chart.",
+                },
+                TemplateParamDoc {
+                    key: "table_headers",
+                    kind: "string[]",
+                    description: "Embedded log table column headers.",
+                },
+                TemplateParamDoc {
+                    key: "table_rows",
+                    kind: "string[][]",
+                    description: "Embedded log table rows.",
+                },
+                TemplateParamDoc {
+                    key: "drawing_no",
+                    kind: "string",
+                    description: "Bottom-right engineering drawing number.",
+                },
+                TemplateParamDoc {
+                    key: "spec_subtitle",
+                    kind: "string",
+                    description: "Bottom-right titleblock subtitle.",
+                },
+                TemplateParamDoc {
+                    key: "node_overrides",
+                    kind: "Record<string, string>",
+                    description: "Optional raw `node_id -> text` overrides (including callout IDs `dim-l-rail`, `dim-r-cmd`, `dim-r-chart`, `dim-r-tbl`).",
+                },
             ],
             example_params: json!({
                 "window_title": "PulseGrid  /  eu-central-1",
@@ -349,9 +631,17 @@ fn parse_series(val: &Value, field: &str) -> Result<Vec<ChartSeries>, TemplateEr
         .map_err(|e| TemplateError::InvalidParams(format!("{field}: {e}")))
 }
 
-fn chart_data_mut<'a>(nodes: &'a mut [Node], id: &str) -> Option<(&'a mut String, &'a mut ChartData)> {
+fn chart_data_mut<'a>(
+    nodes: &'a mut [Node],
+    id: &str,
+) -> Option<(&'a mut String, &'a mut ChartData)> {
     let n = find_node_mut(nodes, id)?;
-    if let NodeKind::ChartSlot { title, data: Some(d), .. } = &mut n.kind {
+    if let NodeKind::ChartSlot {
+        title,
+        data: Some(d),
+        ..
+    } = &mut n.kind
+    {
         Some((title, d))
     } else {
         None
@@ -405,9 +695,18 @@ fn apply_economist(
             cdata.y_min = None;
             cdata.y_max = None;
         }
-        let fs = map.get("forecast_start").and_then(Value::as_f64).map(|x| x as f32);
-        let fe = map.get("forecast_end").and_then(Value::as_f64).map(|x| x as f32);
-        let fl = map.get("forecast_label").and_then(Value::as_str).map(String::from);
+        let fs = map
+            .get("forecast_start")
+            .and_then(Value::as_f64)
+            .map(|x| x as f32);
+        let fe = map
+            .get("forecast_end")
+            .and_then(Value::as_f64)
+            .map(|x| x as f32);
+        let fl = map
+            .get("forecast_label")
+            .and_then(Value::as_str)
+            .map(String::from);
         if fs.is_some() || fe.is_some() || fl.is_some() {
             for ann in &mut cdata.annotations {
                 if let ChartAnnotation::VerticalBand {
@@ -430,7 +729,10 @@ fn apply_economist(
             }
         }
         let cv = map.get("ceiling_value").and_then(Value::as_f64);
-        let cl = map.get("ceiling_label").and_then(Value::as_str).map(String::from);
+        let cl = map
+            .get("ceiling_label")
+            .and_then(Value::as_str)
+            .map(String::from);
         if cv.is_some() || cl.is_some() {
             for ann in &mut cdata.annotations {
                 if let ChartAnnotation::HorizontalLine { value, label, .. } = ann {
@@ -470,7 +772,12 @@ fn apply_economist(
         }
     }
 
-    set_table_data(nodes, "tufte-tbl", map.get("table_headers"), map.get("table_rows"))?;
+    set_table_data(
+        nodes,
+        "tufte-tbl",
+        map.get("table_headers"),
+        map.get("table_rows"),
+    )?;
     Ok(())
 }
 
@@ -525,7 +832,12 @@ fn apply_linear(
             cdata.y_max = None;
         }
     }
-    set_table_data(nodes, "tbl-bench", map.get("table_headers"), map.get("table_rows"))?;
+    set_table_data(
+        nodes,
+        "tbl-bench",
+        map.get("table_headers"),
+        map.get("table_rows"),
+    )?;
     Ok(())
 }
 
@@ -657,6 +969,11 @@ fn apply_cad(
     if let Some(s) = map.get("spec_subtitle").and_then(Value::as_str) {
         set_run_text(nodes, "title-block", 1, s);
     }
-    set_table_data(nodes, "ui-log-table", map.get("table_headers"), map.get("table_rows"))?;
+    set_table_data(
+        nodes,
+        "ui-log-table",
+        map.get("table_headers"),
+        map.get("table_rows"),
+    )?;
     Ok(())
 }

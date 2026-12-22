@@ -28,12 +28,12 @@ By default, `rust-pptx` does **not** scan OS fonts. Pass `--font-dir <file-or-di
 
 ## 1. Create a Deck from Scratch (Generate → Critique → Patch → Export)
 
-1. Export or inspect the Draft 2020-12 JSON Schemas if you need exact field names:
+1. Export or inspect the **4 frozen `v1.0.0` Draft 2020-12 JSON Schemas** (`layout-ir`, `figure`, `critique-report`, `pptx-edit-plan`) if you need exact field names:
    ```bash
    rust-pptx schema --out-dir schemas
    ```
    Key node `kind.type` values: `title`, `subtitle`, `body`, `bullet_list`, `cards`, `container`, `table`, `chart_slot`, `image`, `decor`.
-2. Write a `Layout IR` JSON file (16:9 `960x540` pt default, `"schema_version": "0.2.0"`). Prefer `"line_spacing_mode": "exact_pt"`.
+2. Write a `Layout IR` JSON file (16:9 `960x540` pt default, `"schema_version": "1.0.0"`, backward-compatible with `"0.2.0"`). Prefer `"line_spacing_mode": "exact_pt"`.
 3. Build, auto-patch monotonically, validate OPC/OOXML, and render previews:
    ```bash
    rust-pptx build deck.json \
@@ -95,9 +95,28 @@ rust-pptx figure fig.json \
 - `--balanced-png`: lossless RGB24 DEFLATE — much smaller with minimal extra wall time (parallel encoding).
 - `--quantize-png`: 8-bit indexed `PLTE` (`<= 256` colors, lossless when unique colors `<= 256`, median-cut otherwise) — smallest PNG files, ideal when sending slide previews to vision LLMs or archiving.
 
-## 5. Audit, Fix & Edit Existing `.pptx` Files
+## 5. Surgically Edit, Audit & Fix Existing `.pptx` Files (`v1.0.0`)
+
+Use `rust-pptx edit` (or the `edit_pptx` MCP tool) for transactional, surgical XML patching on existing corporate decks — untouched slides, themes, masters, `<p:timing>` animations, `<p:transition>`, comments, and `<p:extLst>` stay **byte-for-byte identical**:
 
 ```bash
+# Transactional surgical edit plan (`schemas/pptx-edit-plan.schema.json`):
+# Supports 11 atomic ops: update_text, set_bounds (incl. z_order & rotation), set_style,
+# update_table (cells, style-cloned append/insert rows, rowSpan/vMerge-safe delete_rows, col_widths_pt),
+# update_chart (chart XML + embedded .xlsx workbook dual-sync), replace_image (aspect-safe srcRect + WebP/GIF),
+# insert_node (theme inheritance + automatic largest-free-space placement), insert_slide_from_ir,
+# delete_shape (prunes dangling <p:timing> spTgt refs), delete_slide, update_notes.
+rust-pptx edit deck.pptx \
+  --ops plan.json \
+  -o deck.edited.pptx \
+  --auto-fix-scope modified \
+  --diff-dir ./diffs \
+  --report edit_report.json \
+  --font-dir ./fonts
+
+# One-liner aspect-ratio-safe image swap (cover / contain / stretch, preserves shared media on other slides)
+rust-pptx replace-image deck.pptx --slide 0 --shape-name "HeroImage" --image new.webp --fit cover --max-image-dpi 220 -o out.pptx
+
 # Inspect slides, shapes, tables, charts, media, and notes (json or markdown)
 rust-pptx inspect deck.pptx --format markdown
 
@@ -142,14 +161,15 @@ rust-pptx validate cleaned.pptx --critique --strict --font-dir ./fonts
 
 Or invoke the standalone binary directly (`"command": "rust-pptx"`, `"args": ["mcp", "--root", "./workspace", "--system-fonts"]`).
 
-Pass `--root <dir>` when serving untrusted prompts so every per-request file/directory path (and inline asset reference) is strictly confined to `<dir>` (server-startup `--font-dir` flags remain trusted; JSON-RPC lines are capped at 16 MiB). Pass `--font-dir <path>` instead of `--system-fonts` for deterministic containerized setups. Exposed tools (12):
-- `get_schemas` — return `layout-ir`, `figure`, and/or `critique-report` JSON Schemas.
+Pass `--root <dir>` when serving untrusted prompts so every per-request file/directory path (and inline asset reference) is strictly confined to `<dir>` (server-startup `--font-dir` flags remain trusted; JSON-RPC lines are capped at 16 MiB). Pass `--font-dir <path>` instead of `--system-fonts` for deterministic containerized setups. Exposed tools (13):
+- `get_schemas` — return frozen `v1.0.0` `layout-ir`, `figure`, `critique-report`, and/or `pptx-edit-plan` JSON Schemas.
 - `list_templates` — list the 5 built-in parameterized Studio Templates, parameter docs, and example payloads.
 - `build_from_template` — populate a built-in Studio Template with concise JSON `params`, run `--critique` / `auto_patch`, optional `max_image_dpi`/`image_quality`, and export `.svg`, `.png`, `.pdf`, and/or `.pptx`.
 - `build_figure` — layout a 2D vector Figure/Card/Poster/Wireframe, auto-patch `LABEL_OVERLAP`/`ARROW_CROSSING`/`VIEWBOX_CROP`, optional `max_image_dpi`/`image_quality`, and export `.svg`, `.png`, font-subsetted `.pdf`, and/or `.pptx`.
 - `critique_figure` — audit a Figure/Card/Poster/Wireframe JSON object or file.
 - `build_deck` — layout, optional `auto_patch` and `max_image_dpi`/`image_quality`, render PNGs/SVGs/PDF/thumbnail, export `.pptx`, and validate.
 - `critique_deck` — critique a `Layout IR` JSON object or an existing `.json`/`.pptx` file.
+- `edit_pptx` — execute a transactional surgical `PptxEditPlan` (`plan` object or `ops_path`) with dual-synced charts+xlsx, merge-safe tables, aspect-safe image replacement, theme-inheriting IR node/slide insertion, timing-safe deletion, `auto_fix_scope` (`none|modified|slide`), and optional `diff_dir` before/after PNGs.
 - `fix_pptx` — repair overlaps, overflows, clips, and `spcPct` inflation in place.
 - `render_pptx` — render `.json` or `.pptx` slides to PNGs, SVGs, vector PDF (with optional `max_image_dpi`/`image_quality`), and/or thumbnail grid.
 - `inspect_pptx` — dump structured inventory as JSON or Markdown.

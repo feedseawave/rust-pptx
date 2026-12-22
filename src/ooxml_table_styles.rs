@@ -73,7 +73,9 @@ pub(crate) struct ResolvedCellStyle {
 
 pub(crate) fn parse_table_styles_doc(doc: &Document<'_>, theme: &ThemeContext) -> TableStyleBook {
     let mut book = TableStyleBook::default();
-    if let Some(root) = doc.descendants().find(|n| n.tag_name().name() == "tblStyleLst")
+    if let Some(root) = doc
+        .descendants()
+        .find(|n| n.tag_name().name() == "tblStyleLst")
         && let Some(def) = root.attribute("def")
     {
         book.default_id = Some(def.trim().to_ascii_uppercase());
@@ -145,64 +147,64 @@ pub(crate) fn resolve_cell_style(
     let is_first_col = flags.first_col && col == 0;
     let is_last_col = flags.last_col && num_cols > 1 && col + col_span >= num_cols;
 
-    let mut apply = |part: &TablePartStyle,
-                     at_top: bool,
-                     at_bottom: bool,
-                     at_left: bool,
-                     at_right: bool| {
-        if part.no_fill {
-            out.fill = None;
-        } else if let Some(f) = &part.fill {
-            out.fill = Some(f.clone());
-        }
-        if let Some(tc) = &part.text_color {
-            out.text_color = Some(tc.clone());
-        }
-        if let Some(b) = part.bold {
-            out.bold = Some(b);
-        }
-        if let Some(i) = part.italic {
-            out.italic = Some(i);
-        }
-        apply_border(
-            &mut out.borders.top,
-            if at_top {
-                part.borders.top.as_ref()
-            } else {
-                part.borders.inside_h.as_ref().or(part.borders.top.as_ref())
-            },
-        );
-        apply_border(
-            &mut out.borders.bottom,
-            if at_bottom {
-                part.borders.bottom.as_ref()
-            } else {
-                part.borders
-                    .inside_h
-                    .as_ref()
-                    .or(part.borders.bottom.as_ref())
-            },
-        );
-        apply_border(
-            &mut out.borders.left,
-            if at_left {
-                part.borders.left.as_ref()
-            } else {
-                part.borders.inside_v.as_ref().or(part.borders.left.as_ref())
-            },
-        );
-        apply_border(
-            &mut out.borders.right,
-            if at_right {
-                part.borders.right.as_ref()
-            } else {
-                part.borders
-                    .inside_v
-                    .as_ref()
-                    .or(part.borders.right.as_ref())
-            },
-        );
-    };
+    let mut apply =
+        |part: &TablePartStyle, at_top: bool, at_bottom: bool, at_left: bool, at_right: bool| {
+            if part.no_fill {
+                out.fill = None;
+            } else if let Some(f) = &part.fill {
+                out.fill = Some(f.clone());
+            }
+            if let Some(tc) = &part.text_color {
+                out.text_color = Some(tc.clone());
+            }
+            if let Some(b) = part.bold {
+                out.bold = Some(b);
+            }
+            if let Some(i) = part.italic {
+                out.italic = Some(i);
+            }
+            apply_border(
+                &mut out.borders.top,
+                if at_top {
+                    part.borders.top.as_ref()
+                } else {
+                    part.borders.inside_h.as_ref().or(part.borders.top.as_ref())
+                },
+            );
+            apply_border(
+                &mut out.borders.bottom,
+                if at_bottom {
+                    part.borders.bottom.as_ref()
+                } else {
+                    part.borders
+                        .inside_h
+                        .as_ref()
+                        .or(part.borders.bottom.as_ref())
+                },
+            );
+            apply_border(
+                &mut out.borders.left,
+                if at_left {
+                    part.borders.left.as_ref()
+                } else {
+                    part.borders
+                        .inside_v
+                        .as_ref()
+                        .or(part.borders.left.as_ref())
+                },
+            );
+            apply_border(
+                &mut out.borders.right,
+                if at_right {
+                    part.borders.right.as_ref()
+                } else {
+                    part.borders
+                        .inside_v
+                        .as_ref()
+                        .or(part.borders.right.as_ref())
+                },
+            );
+        };
 
     let tbl_top = row == 0;
     let tbl_bot = row + row_span >= num_rows;
@@ -216,7 +218,11 @@ pub(crate) fn resolve_cell_style(
 
     // 2. Horizontal bands (body rows excluding firstRow/lastRow)
     if flags.band_row && !is_first_row && !is_last_row {
-        let body_idx = if flags.first_row { row.saturating_sub(1) } else { row };
+        let body_idx = if flags.first_row {
+            row.saturating_sub(1)
+        } else {
+            row
+        };
         let band = if body_idx.is_multiple_of(2) {
             style.band1_h.as_ref()
         } else {
@@ -229,7 +235,11 @@ pub(crate) fn resolve_cell_style(
 
     // 3. Vertical bands (body cols excluding firstCol/lastCol)
     if flags.band_col && !is_first_col && !is_last_col {
-        let body_idx = if flags.first_col { col.saturating_sub(1) } else { col };
+        let body_idx = if flags.first_col {
+            col.saturating_sub(1)
+        } else {
+            col
+        };
         let band = if body_idx.is_multiple_of(2) {
             style.band1_v.as_ref()
         } else {
@@ -241,26 +251,18 @@ pub(crate) fn resolve_cell_style(
     }
 
     // 4. First / last column
-    if is_first_col
-        && let Some(p) = &style.first_col
-    {
+    if is_first_col && let Some(p) = &style.first_col {
         apply(p, tbl_top, tbl_bot, true, true);
     }
-    if is_last_col
-        && let Some(p) = &style.last_col
-    {
+    if is_last_col && let Some(p) = &style.last_col {
         apply(p, tbl_top, tbl_bot, true, true);
     }
 
     // 5. First / last row
-    if is_first_row
-        && let Some(p) = &style.first_row
-    {
+    if is_first_row && let Some(p) = &style.first_row {
         apply(p, true, true, tbl_left, tbl_right);
     }
-    if is_last_row
-        && let Some(p) = &style.last_row
-    {
+    if is_last_row && let Some(p) = &style.last_row {
         apply(p, true, true, tbl_left, tbl_right);
     }
 
@@ -391,9 +393,8 @@ enum BuiltinFamily {
 fn tint_hex(base: &HexColor, frac: f32) -> HexColor {
     let mut c = base.to_rgba_lossy();
     let t = frac.clamp(0.0, 1.0);
-    let mix = |v: u8| -> u8 {
-        ((v as f32 * t + 255.0 * (1.0 - t)).round().clamp(0.0, 255.0)) as u8
-    };
+    let mix =
+        |v: u8| -> u8 { ((v as f32 * t + 255.0 * (1.0 - t)).round().clamp(0.0, 255.0)) as u8 };
     c.r = mix(c.r);
     c.g = mix(c.g);
     c.b = mix(c.b);
@@ -750,7 +751,15 @@ fn synthesize_builtin_style(id_upper: &str, theme: &ThemeContext) -> Option<Pars
             let hdr_bg = if matches!(family, Dark2) {
                 shade_hex(&accent, 0.3)
             } else {
-                HexColor(Rgba { r: 24, g: 24, b: 27, a: 255 }.to_hex())
+                HexColor(
+                    Rgba {
+                        r: 24,
+                        g: 24,
+                        b: 27,
+                        a: 255,
+                    }
+                    .to_hex(),
+                )
             };
             ts.whole_tbl = Some(TablePartStyle {
                 fill: Some(dark_base),

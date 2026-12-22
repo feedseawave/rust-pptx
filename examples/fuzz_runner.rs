@@ -58,7 +58,8 @@ fn mutate_bytes(src: &[u8], rng: &mut Rng) -> Vec<u8> {
             }
             1 => {
                 let i = rng.usize(out.len());
-                out[i] = [0x00, 0x01, 0x7f, 0xff, b'<', b'>', b'"', b'&', b'/', b'\\'][rng.usize(10)];
+                out[i] =
+                    [0x00, 0x01, 0x7f, 0xff, b'<', b'>', b'"', b'&', b'/', b'\\'][rng.usize(10)];
             }
             2 => out.truncate(rng.usize(out.len())),
             3 => {
@@ -127,7 +128,9 @@ fn mutate_zip(seed: &[u8], rng: &mut Rng) -> Vec<u8> {
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
         for i in 0..n {
             let Ok(mut e) = za.by_index(i) else { continue };
-            let Ok(mut name) = e.name().map(|s| s.into_owned()) else { continue };
+            let Ok(mut name) = e.name().map(|s| s.into_owned()) else {
+                continue;
+            };
             let mut data = Vec::new();
             if e.read_to_end(&mut data).is_err() {
                 continue;
@@ -230,7 +233,8 @@ fn main() {
             let crash_ref = &crash_dir;
             let fdirs = font_dirs.clone();
             s.spawn(move || {
-                let mut rng = Rng(0x9E37_79B9_7F4A_7C15u64 ^ ((tid as u64 + 1) * 0xBF58_476D_1CE4_E5B9));
+                let mut rng =
+                    Rng(0x9E37_79B9_7F4A_7C15u64 ^ ((tid as u64 + 1) * 0xBF58_476D_1CE4_E5B9));
                 let mut meas = ApproximateMeasurer::new();
                 let mut cosmic = if fdirs.is_empty() {
                     None

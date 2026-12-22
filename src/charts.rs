@@ -1,7 +1,9 @@
+use crate::draw_common::{build_rounded_rect_ops, path_ops_to_skia};
 use crate::ir::{
-    ChartAnnotation, ChartData, ChartKind, HexColor, Rect, Rgba, TextAlign, TextStyle, Theme,
+    ChartAnnotation, ChartData, ChartKind, Fill, HexColor, Rect, Rgba, TextAlign, TextStyle, Theme,
     VerticalAlign,
 };
+use crate::layout::ResolvedNode;
 use crate::measure::CosmicMeasurer;
 use crate::security::sanitize_xml_text;
 use quick_xml::Writer;
@@ -36,6 +38,51 @@ pub fn series_color(index: usize, explicit: Option<&HexColor>, theme: &Theme) ->
     HexColor::from(CHART_PALETTE[index % CHART_PALETTE.len()]).to_rgba_lossy()
 }
 
+/// Derive an accessible effective [`Theme`] for a chart node sitting at `nodes[idx]` over `slide_bg`
+/// so dark cards/slides inside light-theme decks (and light cards inside dark-theme decks) render
+/// crisp high-contrast chart titles, axes, gridlines, and legends across PPTX, PNG, SVG, and PDF.
+pub fn chart_theme_for_node(
+    base: &Theme,
+    slide_bg: Option<&Fill>,
+    nodes: &[ResolvedNode],
+    idx: usize,
+) -> Theme {
+    let node = &nodes[idx];
+    let (cx, cy) = node.content_rect.center();
+    let mut bg = slide_bg
+        .map(Fill::representative_rgba)
+        .unwrap_or_else(|| base.background.to_rgba_lossy());
+    for (i, other) in nodes.iter().enumerate() {
+        if i != idx && (other.z_index, other.tree_order) > (node.z_index, node.tree_order) {
+            continue;
+        }
+        if (i == idx || other.rect.contains_point(cx, cy))
+            && let Some(ref f) = other.style.fill
+        {
+            let c = f.representative_rgba().with_opacity(other.style.opacity);
+            if c.a > 0 {
+                bg = c.composite_over(bg);
+            }
+        }
+    }
+    if base.text_primary.to_rgba_lossy().contrast_ratio(bg) >= 3.0 {
+        return base.clone();
+    }
+    let mut eff = base.clone();
+    if bg.relative_luminance() < 0.25 {
+        eff.text_primary = HexColor::from("#F8FAFC");
+        eff.text_muted = HexColor::from("#94A3B8");
+        eff.border = HexColor::from("#334155");
+        eff.surface = HexColor::from("#111827");
+    } else {
+        eff.text_primary = HexColor::from("#0F172A");
+        eff.text_muted = HexColor::from("#475569");
+        eff.border = HexColor::from("#CBD5E1");
+        eff.surface = HexColor::from("#FFFFFF");
+    }
+    eff
+}
+
 /// Callback signature passed from `render_png` so charts reuse its exact `cosmic-text` text painter.
 pub type TextDrawFn<'a> =
     &'a mut dyn FnMut(&mut Pixmap, &str, &TextStyle, &Theme, Rect, Rgba, &mut CosmicMeasurer, f32);
@@ -43,10 +90,7 @@ pub type TextDrawFn<'a> =
 /// Backend-agnostic 2D vector drawing surface shared by PNG (`tiny-skia`), SVG, and PDF (`krilla`) charts.
 pub(crate) trait ChartCanvas {
     fn fill_rect(&mut self, rect: Rect, color: Rgba);
-    fn fill_rounded_rect(&mut self, rect: Rect, radius_pt: f32, color: Rgba) {
-        let _ = radius_pt;
-        self.fill_rect(rect, color);
-    }
+    fn fill_rounded_rect(&mut self, rect: Rect, radius_pt: f32, color: Rgba);
     fn stroke_line(&mut self, x0: f32, y0: f32, x1: f32, y1: f32, color: Rgba, width: f32);
     #[allow(clippy::too_many_arguments)]
     fn stroke_line_styled(
@@ -58,10 +102,7 @@ pub(crate) trait ChartCanvas {
         color: Rgba,
         width: f32,
         dashed: bool,
-    ) {
-        let _ = dashed;
-        self.stroke_line(x0, y0, x1, y1, color, width);
-    }
+    );
     fn fill_polygon(&mut self, pts: &[(f32, f32)], color: Rgba);
     fn fill_vertical_gradient_polygon(
         &mut self,
@@ -70,10 +111,7 @@ pub(crate) trait ChartCanvas {
         bottom_y: f32,
         top_color: Rgba,
         bottom_color: Rgba,
-    ) {
-        let _ = (top_y, bottom_y, bottom_color);
-        self.fill_polygon(pts, top_color);
-    }
+    );
     fn stroke_polyline(&mut self, pts: &[(f32, f32)], color: Rgba, width: f32);
     fn stroke_cubic_path(
         &mut self,
@@ -82,11 +120,7 @@ pub(crate) trait ChartCanvas {
         color: Rgba,
         width: f32,
         dashed: bool,
-    ) {
-        let _ = dashed;
-        let sampled = sample_cubic_chain(start, cubics, 10);
-        self.stroke_polyline(&sampled, color, width);
-    }
+    );
     fn fill_circle(&mut self, cx: f32, cy: f32, r: f32, color: Rgba);
     fn draw_text(
         &mut self,
@@ -115,33 +149,21 @@ impl ChartCanvas for PixmapChartCanvas<'_> {
             fill_rect(self.pixmap, rect, color, self.scale);
             return;
         }
-        let s = self.scale;
-        let x = rect.x * s;
-        let y = rect.y * s;
-        let w = rect.width * s;
-        let h = rect.height * s;
-        if w <= 0.0 || h <= 0.0 || color.a == 0 {
+        if color.a == 0 {
             return;
         }
-        let r = (radius_pt * s).clamp(0.0, (w * 0.5).min(h * 0.5));
-        let k = r * 0.552_284_8;
-        let mut pb = PathBuilder::new();
-        pb.move_to(x + r, y);
-        pb.line_to(x + w - r, y);
-        pb.cubic_to(x + w - r + k, y, x + w, y + r - k, x + w, y + r);
-        pb.line_to(x + w, y + h - r);
-        pb.cubic_to(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h);
-        pb.line_to(x + r, y + h);
-        pb.cubic_to(x + r - k, y + h, x, y + h - r + k, x, y + h - r);
-        pb.line_to(x, y + r);
-        pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
-        pb.close();
-        if let Some(path) = pb.finish() {
+        let ops = build_rounded_rect_ops(rect, radius_pt);
+        if let Some(path) = path_ops_to_skia(&ops, 0.0, 0.0, self.scale, self.scale) {
             let mut paint = Paint::default();
             paint.set_color(Color::from_rgba8(color.r, color.g, color.b, color.a));
             paint.anti_alias = true;
-            self.pixmap
-                .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+            self.pixmap.fill_path(
+                &path,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
         }
     }
 
@@ -198,8 +220,13 @@ impl ChartCanvas for PixmapChartCanvas<'_> {
             let mut paint = Paint::default();
             paint.set_color(Color::from_rgba8(color.r, color.g, color.b, color.a));
             paint.anti_alias = true;
-            self.pixmap
-                .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+            self.pixmap.fill_path(
+                &path,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
         }
     }
 
@@ -229,8 +256,19 @@ impl ChartCanvas for PixmapChartCanvas<'_> {
                 ..Paint::default()
             };
             let stops = vec![
-                SkiaStop::new(0.0, Color::from_rgba8(top_color.r, top_color.g, top_color.b, top_color.a)),
-                SkiaStop::new(1.0, Color::from_rgba8(bottom_color.r, bottom_color.g, bottom_color.b, bottom_color.a)),
+                SkiaStop::new(
+                    0.0,
+                    Color::from_rgba8(top_color.r, top_color.g, top_color.b, top_color.a),
+                ),
+                SkiaStop::new(
+                    1.0,
+                    Color::from_rgba8(
+                        bottom_color.r,
+                        bottom_color.g,
+                        bottom_color.b,
+                        bottom_color.a,
+                    ),
+                ),
             ];
             if let Some(shader) = SkiaLinGrad::new(
                 Point::from_xy(0.0, top_y * self.scale),
@@ -241,10 +279,20 @@ impl ChartCanvas for PixmapChartCanvas<'_> {
             ) {
                 paint.shader = shader;
             } else {
-                paint.set_color(Color::from_rgba8(top_color.r, top_color.g, top_color.b, top_color.a));
+                paint.set_color(Color::from_rgba8(
+                    top_color.r,
+                    top_color.g,
+                    top_color.b,
+                    top_color.a,
+                ));
             }
-            self.pixmap
-                .fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+            self.pixmap.fill_path(
+                &path,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
         }
     }
 
@@ -325,7 +373,16 @@ impl ChartCanvas for PixmapChartCanvas<'_> {
         color: Rgba,
         measurer: &mut CosmicMeasurer,
     ) {
-        (self.draw_text)(self.pixmap, text, style, theme, rect, color, measurer, self.scale);
+        (self.draw_text)(
+            self.pixmap,
+            text,
+            style,
+            theme,
+            rect,
+            color,
+            measurer,
+            self.scale,
+        );
     }
 }
 
@@ -394,13 +451,7 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
         let max_title_pt = (rect.width / 26.0).clamp(8.8, 11.8);
         ts.size_pt = ts.size_pt.min(max_title_pt);
         let m = crate::measure::TextMeasurer::measure_text(
-            measurer,
-            title,
-            &ts,
-            theme,
-            None,
-            false,
-            None,
+            measurer, title, &ts, theme, None, false, None,
         );
         if m.max_line_width_pt > rect.width && m.max_line_width_pt > 1.0 {
             let ratio = (rect.width / m.max_line_width_pt) * 0.96;
@@ -446,13 +497,23 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
             data.categories
                 .iter()
                 .enumerate()
-                .map(|(i, cat)| (cat.clone(), series_color(i, None, theme).with_opacity(opacity)))
+                .map(|(i, cat)| {
+                    (
+                        cat.clone(),
+                        series_color(i, None, theme).with_opacity(opacity),
+                    )
+                })
                 .collect()
         } else {
             data.series
                 .iter()
                 .enumerate()
-                .map(|(i, s)| (s.name.clone(), series_color(i, s.color.as_ref(), theme).with_opacity(opacity)))
+                .map(|(i, s)| {
+                    (
+                        s.name.clone(),
+                        series_color(i, s.color.as_ref(), theme).with_opacity(opacity),
+                    )
+                })
                 .collect()
         };
         let slot_w = (rect.width / items.len().max(1) as f32).clamp(48.0, 126.0);
@@ -490,14 +551,28 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
         bottom -= 16.0;
     }
 
-    let plot = Rect::new(rect.x, top + 2.0, rect.width, (bottom - top - 4.0).max(16.0));
+    let plot = Rect::new(
+        rect.x,
+        top + 2.0,
+        rect.width,
+        (bottom - top - 4.0).max(16.0),
+    );
     if is_radial {
-        render_radial_with(canvas, plot, kind == ChartKind::Doughnut, data, theme, opacity);
+        render_radial_with(
+            canvas,
+            plot,
+            kind == ChartKind::Doughnut,
+            data,
+            theme,
+            opacity,
+        );
         return;
     }
 
     if kind == ChartKind::HorizontalBar {
-        render_horizontal_bar_with(canvas, plot, data, theme, measurer, opacity, fg, muted, grid_c, axis_c);
+        render_horizontal_bar_with(
+            canvas, plot, data, theme, measurer, opacity, fg, muted, grid_c, axis_c,
+        );
         return;
     }
 
@@ -522,17 +597,27 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
 
     let left_pad = if plot.width > 120.0 { 34.0 } else { 18.0 };
     let right_pad = if use_direct_labels {
-        let max_len = data.series.iter().map(|s| s.name.chars().count()).max().unwrap_or(6);
+        let max_len = data
+            .series
+            .iter()
+            .map(|s| s.name.chars().count())
+            .max()
+            .unwrap_or(6);
         (max_len as f32 * 5.2 + 12.0).clamp(44.0, (plot.width * 0.28).max(44.0))
     } else {
         6.0
     };
-    let x_label_h = if data.x_axis_label.as_deref().is_some_and(|s| !s.is_empty()) && plot.height > 75.0 {
-        12.0
+    let x_label_h =
+        if data.x_axis_label.as_deref().is_some_and(|s| !s.is_empty()) && plot.height > 75.0 {
+            12.0
+        } else {
+            0.0
+        };
+    let bot_pad = (if !data.categories.is_empty() && plot.height > 50.0 {
+        16.0
     } else {
-        0.0
-    };
-    let bot_pad = (if !data.categories.is_empty() && plot.height > 50.0 { 16.0 } else { 6.0 }) + x_label_h;
+        6.0
+    }) + x_label_h;
     let area = Rect::new(
         plot.x + left_pad,
         plot_top_y,
@@ -551,7 +636,13 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
     let n_cats = data
         .categories
         .len()
-        .max(data.series.iter().map(|s| s.values.len()).max().unwrap_or(0))
+        .max(
+            data.series
+                .iter()
+                .map(|s| s.values.len())
+                .max()
+                .unwrap_or(0),
+        )
         .max(1);
     let x_center_of = |ci: f32| -> f32 {
         if matches!(kind, ChartKind::Line | ChartKind::Area | ChartKind::Scatter) && n_cats > 1 {
@@ -608,7 +699,14 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
         let val = min_v + span * frac;
         let y = y_of(val);
         if t == 0 {
-            canvas.stroke_line(area.x, y, area.right(), y, axis_c, if data.minimal_axes { 0.85 } else { 0.7 });
+            canvas.stroke_line(
+                area.x,
+                y,
+                area.right(),
+                y,
+                axis_c,
+                if data.minimal_axes { 0.85 } else { 0.7 },
+            );
         } else {
             canvas.stroke_line(area.x, y, area.right(), y, grid_c, 0.55);
         }
@@ -620,7 +718,12 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
                 &format_compact(val),
                 &tick_style,
                 theme,
-                Rect::new(plot.x, y - 5.0, left_pad - if data.minimal_axes { 5.5 } else { 4.0 }, 10.5),
+                Rect::new(
+                    plot.x,
+                    y - 5.0,
+                    left_pad - if data.minimal_axes { 5.5 } else { 4.0 },
+                    10.5,
+                ),
                 muted,
                 measurer,
             );
@@ -699,7 +802,11 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
                         acc_pos += v;
                         let col = series_color(si, ser.color.as_ref(), theme).with_opacity(opacity);
                         let top_r = if si + 1 == bar_series.len() { br } else { 0.0 };
-                        canvas.fill_rounded_rect(Rect::new(bx, y1, inner_w, (y0 - y1).max(0.5)), top_r, col);
+                        canvas.fill_rounded_rect(
+                            Rect::new(bx, y1, inner_w, (y0 - y1).max(0.5)),
+                            top_r,
+                            col,
+                        );
                     }
                 }
             } else {
@@ -716,7 +823,8 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
                         let bh = (base_y - yv).abs().max(0.5);
                         canvas.fill_rounded_rect(Rect::new(bx, top_y, bw, bh), br, col);
                         // Optional whisker error bar (`error_low` / `error_high`).
-                        if let (Some(&lo), Some(&hi)) = (ser.error_low.get(ci), ser.error_high.get(ci))
+                        if let (Some(&lo), Some(&hi)) =
+                            (ser.error_low.get(ci), ser.error_high.get(ci))
                             && lo.is_finite()
                             && hi.is_finite()
                         {
@@ -766,7 +874,9 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
                         canvas.stroke_cubic_path(pts[0], &cubics, col, 2.2, ser.dashed);
                     } else if ser.dashed {
                         for win in pts.windows(2) {
-                            canvas.stroke_line_styled(win[0].0, win[0].1, win[1].0, win[1].1, col, 2.2, true);
+                            canvas.stroke_line_styled(
+                                win[0].0, win[0].1, win[1].0, win[1].1, col, 2.2, true,
+                            );
                         }
                     } else {
                         canvas.stroke_polyline(&pts, col, 2.2);
@@ -815,7 +925,11 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
                     .collect();
 
                 // Shaded confidence interval band (`error_low` .. `error_high`) behind main curve.
-                if !is_stacked_area && ser.error_low.len() >= len && ser.error_high.len() >= len && len >= 2 {
+                if !is_stacked_area
+                    && ser.error_low.len() >= len
+                    && ser.error_high.len() >= len
+                    && len >= 2
+                {
                     let hi_pts: Vec<(f32, f32)> = (0..len)
                         .map(|ci| (x_center_of(ci as f32), y_of(ser.error_high[ci])))
                         .collect();
@@ -888,7 +1002,9 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
                     canvas.stroke_cubic_path(pts[0], &cubics, col, 2.1, ser.dashed);
                 } else if ser.dashed {
                     for win in pts.windows(2) {
-                        canvas.stroke_line_styled(win[0].0, win[0].1, win[1].0, win[1].1, col, 2.0, true);
+                        canvas.stroke_line_styled(
+                            win[0].0, win[0].1, win[1].0, win[1].1, col, 2.0, true,
+                        );
                     }
                 } else {
                     canvas.stroke_polyline(&pts, col, 2.1);
@@ -1017,7 +1133,12 @@ pub(crate) fn render_chart_with<B: ChartCanvas>(
                 &name,
                 &ds,
                 theme,
-                Rect::new(area.right() + 5.0, y - 5.2, (right_pad - 6.0).max(20.0), 11.0),
+                Rect::new(
+                    area.right() + 5.0,
+                    y - 5.2,
+                    (right_pad - 6.0).max(20.0),
+                    11.0,
+                ),
                 col,
                 measurer,
             );
@@ -1072,7 +1193,14 @@ fn render_horizontal_bar_with<B: ChartCanvas>(
     for t in 0..=ticks {
         let val = min_v + span * (t as f64 / ticks as f64);
         let x = x_of(val);
-        canvas.stroke_line(x, area.y, x, area.bottom(), if t == 0 { axis_c } else { grid_c }, if t == 0 { 0.8 } else { 0.55 });
+        canvas.stroke_line(
+            x,
+            area.y,
+            x,
+            area.bottom(),
+            if t == 0 { axis_c } else { grid_c },
+            if t == 0 { 0.8 } else { 0.55 },
+        );
         canvas.draw_text(
             &format_compact(val),
             &ts,
@@ -1140,12 +1268,22 @@ fn render_horizontal_bar_with<B: ChartCanvas>(
         }
 
         if data.show_values {
-            let lbl_x = ser.error_high.get(i).map(|&hi| x_of(hi).max(x1)).unwrap_or(x1) + 5.0;
+            let lbl_x = ser
+                .error_high
+                .get(i)
+                .map(|&hi| x_of(hi).max(x1))
+                .unwrap_or(x1)
+                + 5.0;
             canvas.draw_text(
                 &format_compact(v),
                 &val_st,
                 theme,
-                Rect::new(lbl_x, cy - row_h * 0.5, (plot.right() - lbl_x).max(20.0), row_h),
+                Rect::new(
+                    lbl_x,
+                    cy - row_h * 0.5,
+                    (plot.right() - lbl_x).max(20.0),
+                    row_h,
+                ),
                 fg,
                 measurer,
             );
@@ -1202,14 +1340,10 @@ pub(crate) fn sample_cubic_chain(
         for s in 1..=steps_per_seg {
             let t = s as f32 / steps_per_seg as f32;
             let u = 1.0 - t;
-            let x = u * u * u * p0.0
-                + 3.0 * u * u * t * c1x
-                + 3.0 * u * t * t * c2x
-                + t * t * t * x1;
-            let y = u * u * u * p0.1
-                + 3.0 * u * u * t * c1y
-                + 3.0 * u * t * t * c2y
-                + t * t * t * y1;
+            let x =
+                u * u * u * p0.0 + 3.0 * u * u * t * c1x + 3.0 * u * t * t * c2x + t * t * t * x1;
+            let y =
+                u * u * u * p0.1 + 3.0 * u * u * t * c1y + 3.0 * u * t * t * c2y + t * t * t * y1;
             out.push((x, y));
         }
         p0 = (x1, y1);
@@ -1225,8 +1359,15 @@ fn render_radial_with<B: ChartCanvas>(
     theme: &Theme,
     opacity: f32,
 ) {
-    let Some(ser) = data.series.first() else { return };
-    let total: f64 = ser.values.iter().copied().filter(|v| v.is_finite() && *v > 0.0).sum();
+    let Some(ser) = data.series.first() else {
+        return;
+    };
+    let total: f64 = ser
+        .values
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .sum();
     if !total.is_finite() || total <= 0.0 {
         return;
     }
@@ -1274,7 +1415,12 @@ fn compute_value_bounds(data: &ChartData, kind: ChartKind) -> (f64, f64) {
     let mut max_v = 0.0f64;
     if data.stacked && matches!(kind, ChartKind::Bar | ChartKind::Area | ChartKind::Combo) {
         let bar_count = combo_bar_count(kind, data.series.len());
-        let n = data.series.iter().map(|s| s.values.len()).max().unwrap_or(0);
+        let n = data
+            .series
+            .iter()
+            .map(|s| s.values.len())
+            .max()
+            .unwrap_or(0);
         for ci in 0..n {
             let sum: f64 = data.series[..bar_count]
                 .iter()
@@ -1413,7 +1559,13 @@ fn fill_circle(pixmap: &mut Pixmap, cx: f32, cy: f32, r: f32, color: Rgba, scale
         let mut paint = Paint::default();
         paint.set_color(Color::from_rgba8(color.r, color.g, color.b, color.a));
         paint.anti_alias = true;
-        pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+        pixmap.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
     }
 }
 
@@ -1501,7 +1653,10 @@ pub fn compute_chart_annotation_overlays(
     theme: &Theme,
 ) -> Vec<ChartOverlayShape> {
     if data.annotations.is_empty()
-        || matches!(kind, ChartKind::Pie | ChartKind::Doughnut | ChartKind::HorizontalBar)
+        || matches!(
+            kind,
+            ChartKind::Pie | ChartKind::Doughnut | ChartKind::HorizontalBar
+        )
         || rect.width < 60.0
         || rect.height < 40.0
     {
@@ -1519,10 +1674,13 @@ pub fn compute_chart_annotation_overlays(
         let t = ((v - min_v) / span).clamp(0.0, 1.0) as f32;
         py + ph * (1.0 - t)
     };
-    let n_cats = data
-        .categories
-        .len()
-        .max(data.series.iter().map(|s| s.values.len()).max().unwrap_or(0));
+    let n_cats = data.categories.len().max(
+        data.series
+            .iter()
+            .map(|s| s.values.len())
+            .max()
+            .unwrap_or(0),
+    );
     let x_of = |idx: f32| -> f32 {
         if n_cats <= 1 {
             px + pw * 0.5
@@ -1548,10 +1706,12 @@ pub fn compute_chart_annotation_overlays(
                 let x1 = x_of(*end_index).clamp(px, px + pw);
                 let bx0 = x0.min(x1);
                 let bw = (x1 - x0).abs().max(8.0).min(px + pw - bx0);
-                let fill = color
-                    .as_ref()
-                    .map(|c| c.to_rgba_lossy())
-                    .unwrap_or(Rgba { r: 234, g: 217, b: 184, a: 72 });
+                let fill = color.as_ref().map(|c| c.to_rgba_lossy()).unwrap_or(Rgba {
+                    r: 234,
+                    g: 217,
+                    b: 184,
+                    a: 72,
+                });
                 out.push(ChartOverlayShape::Band {
                     rect: Rect::new(bx0, py, bw, ph),
                     fill,
@@ -1630,7 +1790,11 @@ pub fn render_chart_xml_with_layout(
     let font_face = &theme.latin_font;
 
     let mut w = Writer::new(Cursor::new(Vec::new()));
-    w.write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), Some("yes"))))?;
+    w.write_event(Event::Decl(BytesDecl::new(
+        "1.0",
+        Some("UTF-8"),
+        Some("yes"),
+    )))?;
 
     let mut root = BytesStart::new("c:chartSpace");
     root.push_attribute(("xmlns:c", NS_C));
@@ -1726,11 +1890,7 @@ pub fn render_chart_xml_with_layout(
             let highlight_first_point =
                 is_hbar && bar_count == 1 && data.series.first().is_some_and(|s| s.color.is_none());
             w.write_event(Event::Start(BytesStart::new("c:barChart")))?;
-            write_val_empty(
-                &mut w,
-                "c:barDir",
-                if is_hbar { "bar" } else { "col" },
-            )?;
+            write_val_empty(&mut w, "c:barDir", if is_hbar { "bar" } else { "col" })?;
             write_val_empty(
                 &mut w,
                 "c:grouping",
@@ -1791,7 +1951,15 @@ pub fn render_chart_xml_with_layout(
                         use_refs,
                     )?;
                 }
-                write_dlbls(&mut w, data.show_values, false, None, &fg_rgb, font_face, locale)?;
+                write_dlbls(
+                    &mut w,
+                    data.show_values,
+                    false,
+                    None,
+                    &fg_rgb,
+                    font_face,
+                    locale,
+                )?;
                 write_val_empty(&mut w, "c:axId", "1")?;
                 write_val_empty(&mut w, "c:axId", "2")?;
                 w.write_event(Event::End(BytesEnd::new("c:lineChart")))?;
@@ -1799,7 +1967,11 @@ pub fn render_chart_xml_with_layout(
         }
         ChartKind::Line => {
             w.write_event(Event::Start(BytesStart::new("c:lineChart")))?;
-            write_val_empty(&mut w, "c:grouping", if data.stacked { "stacked" } else { "standard" })?;
+            write_val_empty(
+                &mut w,
+                "c:grouping",
+                if data.stacked { "stacked" } else { "standard" },
+            )?;
             write_val_empty(&mut w, "c:varyColors", "0")?;
             for (si, ser) in data.series.iter().enumerate() {
                 write_cartesian_series(
@@ -1814,14 +1986,26 @@ pub fn render_chart_xml_with_layout(
                     use_refs,
                 )?;
             }
-            write_dlbls(&mut w, data.show_values, false, None, &fg_rgb, font_face, locale)?;
+            write_dlbls(
+                &mut w,
+                data.show_values,
+                false,
+                None,
+                &fg_rgb,
+                font_face,
+                locale,
+            )?;
             write_val_empty(&mut w, "c:axId", "1")?;
             write_val_empty(&mut w, "c:axId", "2")?;
             w.write_event(Event::End(BytesEnd::new("c:lineChart")))?;
         }
         ChartKind::Area => {
             w.write_event(Event::Start(BytesStart::new("c:areaChart")))?;
-            write_val_empty(&mut w, "c:grouping", if data.stacked { "stacked" } else { "standard" })?;
+            write_val_empty(
+                &mut w,
+                "c:grouping",
+                if data.stacked { "stacked" } else { "standard" },
+            )?;
             write_val_empty(&mut w, "c:varyColors", "0")?;
             for (si, ser) in data.series.iter().enumerate() {
                 write_cartesian_series(
@@ -1838,13 +2022,25 @@ pub fn render_chart_xml_with_layout(
                     use_refs,
                 )?;
             }
-            write_dlbls(&mut w, data.show_values, false, None, &fg_rgb, font_face, locale)?;
+            write_dlbls(
+                &mut w,
+                data.show_values,
+                false,
+                None,
+                &fg_rgb,
+                font_face,
+                locale,
+            )?;
             write_val_empty(&mut w, "c:axId", "1")?;
             write_val_empty(&mut w, "c:axId", "2")?;
             w.write_event(Event::End(BytesEnd::new("c:areaChart")))?;
         }
         ChartKind::Pie | ChartKind::Doughnut => {
-            let tag = if kind == ChartKind::Pie { "c:pieChart" } else { "c:doughnutChart" };
+            let tag = if kind == ChartKind::Pie {
+                "c:pieChart"
+            } else {
+                "c:doughnutChart"
+            };
             w.write_event(Event::Start(BytesStart::new(tag)))?;
             write_val_empty(&mut w, "c:varyColors", "1")?;
             if let Some(ser) = data.series.first() {
@@ -1871,7 +2067,15 @@ pub fn render_chart_xml_with_layout(
                 write_num_data(&mut w, "c:val", &ser.values, val_ref.as_deref())?;
                 w.write_event(Event::End(BytesEnd::new("c:ser")))?;
             }
-            write_dlbls(&mut w, false, data.show_values, None, &fg_rgb, font_face, locale)?;
+            write_dlbls(
+                &mut w,
+                false,
+                data.show_values,
+                None,
+                &fg_rgb,
+                font_face,
+                locale,
+            )?;
             if kind == ChartKind::Doughnut {
                 write_val_empty(&mut w, "c:holeSize", "55")?;
             }
@@ -1913,7 +2117,15 @@ pub fn render_chart_xml_with_layout(
                 write_num_data(&mut w, "c:yVal", &ser.values, y_ref.as_deref())?;
                 w.write_event(Event::End(BytesEnd::new("c:ser")))?;
             }
-            write_dlbls(&mut w, data.show_values, false, None, &fg_rgb, font_face, locale)?;
+            write_dlbls(
+                &mut w,
+                data.show_values,
+                false,
+                None,
+                &fg_rgb,
+                font_face,
+                locale,
+            )?;
             write_val_empty(&mut w, "c:axId", "1")?;
             write_val_empty(&mut w, "c:axId", "2")?;
             w.write_event(Event::End(BytesEnd::new("c:scatterChart")))?;
@@ -1935,8 +2147,19 @@ pub fn render_chart_xml_with_layout(
         };
         if is_scatter {
             write_val_ax(
-                &mut w, "1", "b", "2", false, false, None, None, None, &muted_rgb, &border_rgb,
-                font_face, locale,
+                &mut w,
+                "1",
+                "b",
+                "2",
+                false,
+                false,
+                None,
+                None,
+                None,
+                &muted_rgb,
+                &border_rgb,
+                font_face,
+                locale,
             )?;
             write_val_ax(
                 &mut w,
@@ -1956,7 +2179,17 @@ pub fn render_chart_xml_with_layout(
         } else if is_hbar {
             // Reversed category axis (`maxMin`) places item 0 at top while keeping `catAx` at `val = 0`
             // (left edge, `crosses="autoZero"`), and `valAx` crosses at `catAx` max (bottom edge).
-            write_cat_ax(&mut w, "1", "l", "2", true, &muted_rgb, &border_rgb, font_face, locale)?;
+            write_cat_ax(
+                &mut w,
+                "1",
+                "l",
+                "2",
+                true,
+                &muted_rgb,
+                &border_rgb,
+                font_face,
+                locale,
+            )?;
             write_val_ax(
                 &mut w,
                 "2",
@@ -1973,7 +2206,17 @@ pub fn render_chart_xml_with_layout(
                 locale,
             )?;
         } else {
-            write_cat_ax(&mut w, "1", "b", "2", false, &muted_rgb, &border_rgb, font_face, locale)?;
+            write_cat_ax(
+                &mut w,
+                "1",
+                "b",
+                "2",
+                false,
+                &muted_rgb,
+                &border_rgb,
+                font_face,
+                locale,
+            )?;
             write_val_ax(
                 &mut w,
                 "2",
@@ -2283,7 +2526,11 @@ fn write_num_data<W: std::io::Write>(
         pt.push_attribute(("idx", is.as_str()));
         w.write_event(Event::Start(pt))?;
         w.write_event(Event::Start(BytesStart::new("c:v")))?;
-        let vs = if v.is_finite() { v.to_string() } else { "0".to_string() };
+        let vs = if v.is_finite() {
+            v.to_string()
+        } else {
+            "0".to_string()
+        };
         w.write_event(Event::Text(BytesText::new(&vs)))?;
         w.write_event(Event::End(BytesEnd::new("c:v")))?;
         w.write_event(Event::End(BytesEnd::new("c:pt")))?;
@@ -2315,6 +2562,15 @@ pub fn build_chart_xlsx(
     kind: ChartKind,
     data: &ChartData,
 ) -> Result<Vec<u8>, zip::result::ZipError> {
+    build_chart_xlsx_with_sheet(kind, data, "Sheet1")
+}
+
+/// Build an OOXML `.xlsx` workbook using a custom worksheet tab name (preserving existing chart `<c:f>` formulas).
+pub fn build_chart_xlsx_with_sheet(
+    kind: ChartKind,
+    data: &ChartData,
+    sheet_name: &str,
+) -> Result<Vec<u8>, zip::result::ZipError> {
     let map_xml = zip::result::ZipError::Io;
     let active_series = if matches!(kind, ChartKind::Pie | ChartKind::Doughnut) {
         &data.series[..data.series.len().min(1)]
@@ -2322,10 +2578,13 @@ pub fn build_chart_xlsx(
         &data.series[..]
     };
     let is_scatter = kind == ChartKind::Scatter;
-    let n_rows = data
-        .categories
-        .len()
-        .max(active_series.iter().map(|s| s.values.len()).max().unwrap_or(0));
+    let n_rows = data.categories.len().max(
+        active_series
+            .iter()
+            .map(|s| s.values.len())
+            .max()
+            .unwrap_or(0),
+    );
 
     let mut sst_index: HashMap<String, usize> = HashMap::new();
     let mut sst_items: Vec<String> = Vec::new();
@@ -2345,10 +2604,17 @@ pub fn build_chart_xlsx(
 
     // Build xl/worksheets/sheet1.xml.
     let mut sw = Writer::new(Cursor::new(Vec::new()));
-    sw.write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), Some("yes"))))
-        .map_err(map_xml)?;
+    sw.write_event(Event::Decl(BytesDecl::new(
+        "1.0",
+        Some("UTF-8"),
+        Some("yes"),
+    )))
+    .map_err(map_xml)?;
     let mut ws = BytesStart::new("worksheet");
-    ws.push_attribute(("xmlns", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"));
+    ws.push_attribute((
+        "xmlns",
+        "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    ));
     ws.push_attribute(("xmlns:r", NS_R));
     sw.write_event(Event::Start(ws)).map_err(map_xml)?;
 
@@ -2403,7 +2669,11 @@ pub fn build_chart_xlsx(
             write_xlsx_num_cell(&mut sw, &a_ref, (i + 1) as f64).map_err(map_xml)?;
         } else {
             let fallback = (i + 1).to_string();
-            let cat = data.categories.get(i).map(String::as_str).unwrap_or(&fallback);
+            let cat = data
+                .categories
+                .get(i)
+                .map(String::as_str)
+                .unwrap_or(&fallback);
             let sid = intern(cat);
             write_xlsx_str_cell(&mut sw, &a_ref, sid).map_err(map_xml)?;
         }
@@ -2425,12 +2695,19 @@ pub fn build_chart_xlsx(
 
     // Build xl/sharedStrings.xml.
     let mut tw = Writer::new(Cursor::new(Vec::new()));
-    tw.write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), Some("yes"))))
-        .map_err(map_xml)?;
+    tw.write_event(Event::Decl(BytesDecl::new(
+        "1.0",
+        Some("UTF-8"),
+        Some("yes"),
+    )))
+    .map_err(map_xml)?;
     let mut sst = BytesStart::new("sst");
     let total_s = sst_total.to_string();
     let uniq_s = sst_items.len().to_string();
-    sst.push_attribute(("xmlns", "http://schemas.openxmlformats.org/spreadsheetml/2006/main"));
+    sst.push_attribute((
+        "xmlns",
+        "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    ));
     sst.push_attribute(("count", total_s.as_str()));
     sst.push_attribute(("uniqueCount", uniq_s.as_str()));
     tw.write_event(Event::Start(sst)).map_err(map_xml)?;
@@ -2455,7 +2732,23 @@ pub fn build_chart_xlsx(
 
     let content_types = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>"#;
     let root_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
-    let workbook = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#;
+    let clean_sheet: String = sanitize_xml_text(sheet_name)
+        .chars()
+        .filter(|&c| !matches!(c, '\\' | '/' | '?' | '*' | '[' | ']' | ':'))
+        .take(31)
+        .collect();
+    let safe_sheet = if clean_sheet.trim().is_empty() {
+        "Sheet1".to_string()
+    } else {
+        clean_sheet
+            .replace('&', "&amp;")
+            .replace('"', "&quot;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let workbook = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="{safe_sheet}" sheetId="1" r:id="rId1"/></sheets></workbook>"#
+    );
     let wb_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>"#;
     let styles = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>"#;
 
@@ -2628,7 +2921,11 @@ fn write_cat_ax<W: std::io::Write>(
     w.write_event(Event::Start(BytesStart::new("c:catAx")))?;
     write_val_empty(w, "c:axId", id)?;
     w.write_event(Event::Start(BytesStart::new("c:scaling")))?;
-    write_val_empty(w, "c:orientation", if reverse { "maxMin" } else { "minMax" })?;
+    write_val_empty(
+        w,
+        "c:orientation",
+        if reverse { "maxMin" } else { "minMax" },
+    )?;
     w.write_event(Event::End(BytesEnd::new("c:scaling")))?;
     write_val_empty(w, "c:delete", "0")?;
     write_val_empty(w, "c:axPos", pos)?;
@@ -2715,11 +3012,19 @@ fn write_val_ax<W: std::io::Write>(
     }
     write_val_empty(w, "c:majorTickMark", "none")?;
     write_val_empty(w, "c:minorTickMark", "none")?;
-    write_val_empty(w, "c:tickLblPos", if cross_at_max { "low" } else { "nextTo" })?;
+    write_val_empty(
+        w,
+        "c:tickLblPos",
+        if cross_at_max { "low" } else { "nextTo" },
+    )?;
     write_axis_line_sppr(w, axis_rgb, Some("75000"), "9525")?;
     write_chart_txpr(w, 800, false, text_rgb, font_face, locale)?;
     write_val_empty(w, "c:crossAx", cross_ax)?;
-    write_val_empty(w, "c:crosses", if cross_at_max { "max" } else { "autoZero" })?;
+    write_val_empty(
+        w,
+        "c:crosses",
+        if cross_at_max { "max" } else { "autoZero" },
+    )?;
     write_val_empty(w, "c:crossBetween", "between")?;
     w.write_event(Event::End(BytesEnd::new("c:valAx")))?;
     Ok(())

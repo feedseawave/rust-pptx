@@ -143,8 +143,12 @@ fn mutate_inner_zip(seed: &[u8], rng: &mut XorShift64) -> Vec<u8> {
         let mut zw = ZipWriter::new(&mut out);
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
         for i in 0..n {
-            let Ok(mut entry) = za.by_index(i) else { continue };
-            let Ok(mut name) = entry.name().map(|s| s.into_owned()) else { continue };
+            let Ok(mut entry) = za.by_index(i) else {
+                continue;
+            };
+            let Ok(mut name) = entry.name().map(|s| s.into_owned()) else {
+                continue;
+            };
             let mut data = Vec::new();
             let _ = entry.read_to_end(&mut data);
             if i == victim {
@@ -225,7 +229,11 @@ fn deterministic_mutational_and_adversarial_fuzz_smoke() {
     // Explicit adversarial payloads: empty, garbage, deep XML, huge numbers, DTD, oversized PNG.
     exercise_all(b"", cm.as_mut());
     exercise_all(b"PK\x03\x04\x00\x00\xff\xff", cm.as_mut());
-    let deep_xml = format!("{}x{}", "<a>".repeat(MAX_XML_DEPTH + 10), "</a>".repeat(MAX_XML_DEPTH + 10));
+    let deep_xml = format!(
+        "{}x{}",
+        "<a>".repeat(MAX_XML_DEPTH + 10),
+        "</a>".repeat(MAX_XML_DEPTH + 10)
+    );
     assert!(reject_xml_dtd_and_check_depth(&deep_xml, "deep.xml").is_err());
     assert!(load_asset_from_bytes(b"<!DOCTYPE svg><svg/>".to_vec()).is_err());
 

@@ -61,8 +61,14 @@ fn sample_deck_detects_overflow_on_slide_two() {
     let report = critique_deck(&deck, &resolved);
 
     assert_eq!(report.summary.total_slides, 2);
-    assert_eq!(report.slide_metrics[0].error_count, 0, "slide 1 should have 0 errors");
-    assert!(!report.summary.passed, "slide 2 should fail critique due to overflow");
+    assert_eq!(
+        report.slide_metrics[0].error_count, 0,
+        "slide 1 should have 0 errors"
+    );
+    assert!(
+        !report.summary.passed,
+        "slide 2 should fail critique due to overflow"
+    );
 
     let overflow = report.issues.iter().find_map(|i| match &i.detail {
         IssueDetail::TextOverflow { overflow_pt, .. }
@@ -242,10 +248,12 @@ fn all_six_critique_rules_trigger_with_expected_fields() {
     let resolved = layout_deck(&deck, &mut measurer).unwrap();
     let report = critique_deck(&deck, &resolved);
 
-    assert!(!report
-        .issues
-        .iter()
-        .any(|i| i.node_id.as_deref() == Some("bg-strip")));
+    assert!(
+        !report
+            .issues
+            .iter()
+            .any(|i| i.node_id.as_deref() == Some("bg-strip"))
+    );
 
     assert!(report.issues.iter().any(|i| matches!(
         &i.detail,
@@ -265,7 +273,11 @@ fn all_six_critique_rules_trigger_with_expected_fields() {
 
     assert!(report.issues.iter().any(|i| matches!(
         &i.detail,
-        IssueDetail::FontTooSmall { actual_pt: 9.0, min_pt: 12.0, .. }
+        IssueDetail::FontTooSmall {
+            actual_pt: 9.0,
+            min_pt: 12.0,
+            ..
+        }
     )));
     assert!(report.issues.iter().any(|i| matches!(
         &i.detail,
@@ -278,7 +290,10 @@ fn all_six_critique_rules_trigger_with_expected_fields() {
             if *coverage_pct > target_range[1] && *coverage_pct <= 100.0
     )));
 
-    let area = rect_union_area(&[Rect::new(0.0, 0.0, 10.0, 10.0), Rect::new(5.0, 0.0, 10.0, 10.0)]);
+    let area = rect_union_area(&[
+        Rect::new(0.0, 0.0, 10.0, 10.0),
+        Rect::new(5.0, 0.0, 10.0, 10.0),
+    ]);
     assert!((area - 150.0).abs() < 1e-3);
 }
 
@@ -350,36 +365,42 @@ fn patch_loop_fixes_contrast_small_font_overlap_and_respects_locks() {
         },
     ]);
 
-    assert!(apply_patches(
-        &deck,
-        &[PatchOp::SetHeight {
-            slide_id: "s1".into(),
-            node_id: "locked-list".into(),
-            height: Dim::Pt(200.0),
-        }]
-    )
-    .is_err());
+    assert!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetHeight {
+                slide_id: "s1".into(),
+                node_id: "locked-list".into(),
+                height: Dim::Pt(200.0),
+            }]
+        )
+        .is_err()
+    );
 
-    assert!(apply_patches(
-        &deck,
-        &[PatchOp::SetPosition {
-            slide_id: "s1".into(),
-            node_id: "locked-list".into(),
-            x_pt: 50.0,
-            y_pt: 50.0,
-        }]
-    )
-    .is_err());
+    assert!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetPosition {
+                slide_id: "s1".into(),
+                node_id: "locked-list".into(),
+                x_pt: 50.0,
+                y_pt: 50.0,
+            }]
+        )
+        .is_err()
+    );
 
-    assert!(apply_patches(
-        &deck,
-        &[PatchOp::SetBullets {
-            slide_id: "s1".into(),
-            node_id: "locked-list".into(),
-            items: vec![BulletItem::from("short")],
-        }]
-    )
-    .is_err());
+    assert!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetBullets {
+                slide_id: "s1".into(),
+                node_id: "locked-list".into(),
+                items: vec![BulletItem::from("short")],
+            }]
+        )
+        .is_err()
+    );
 
     let mut measurer = ApproximateMeasurer::new();
     let res = run_pipeline(
@@ -395,23 +416,26 @@ fn patch_loop_fixes_contrast_small_font_overlap_and_respects_locks() {
     let locked = res.resolved.slides[0].find_node("locked-list").unwrap();
     assert!((locked.rect.height - 30.0).abs() < 0.01);
     assert!(locked.text_slots[0].style.size_pt >= 12.0);
-    assert!(!res
-        .report
-        .issues
-        .iter()
-        .any(|i| matches!(i.detail, IssueDetail::LowContrast { .. })));
+    assert!(
+        !res.report
+            .issues
+            .iter()
+            .any(|i| matches!(i.detail, IssueDetail::LowContrast { .. }))
+    );
     // MTV overlap solver must move `movable-box` clear of `locked-list`.
-    assert!(!res
-        .report
-        .issues
-        .iter()
-        .any(|i| matches!(i.detail, IssueDetail::ElementOverlap { .. })));
+    assert!(
+        !res.report
+            .issues
+            .iter()
+            .any(|i| matches!(i.detail, IssueDetail::ElementOverlap { .. }))
+    );
     // Overflow must remain reported because text and height are locked.
-    assert!(res
-        .report
-        .issues
-        .iter()
-        .any(|i| matches!(i.detail, IssueDetail::TextOverflow { .. })));
+    assert!(
+        res.report
+            .issues
+            .iter()
+            .any(|i| matches!(i.detail, IssueDetail::TextOverflow { .. }))
+    );
 }
 
 #[test]
@@ -427,7 +451,11 @@ fn pptx_export_exact_spc_pts_notes_master_and_template_cloning() {
 
     let vrep = validate_pptx_bytes(&bytes).unwrap();
     assert!(vrep.valid, "validation errors: {:?}", vrep.errors);
-    assert!(vrep.warnings.is_empty(), "validation warnings: {:?}", vrep.warnings);
+    assert!(
+        vrep.warnings.is_empty(),
+        "validation warnings: {:?}",
+        vrep.warnings
+    );
 
     let mut z = ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let mut s1_xml = String::new();
@@ -436,8 +464,14 @@ fn pptx_export_exact_spc_pts_notes_master_and_template_cloning() {
         .read_to_string(&mut s1_xml)
         .unwrap();
     assert!(s1_xml.contains("<a:noAutofit/>"));
-    assert!(s1_xml.contains("<a:spcPts val="), "must default to exact spcPts line spacing");
-    assert!(!s1_xml.contains("<a:spcPct"), "must not emit spcPct in exact_pt mode");
+    assert!(
+        s1_xml.contains("<a:spcPts val="),
+        "must default to exact spcPts line spacing"
+    );
+    assert!(
+        !s1_xml.contains("<a:spcPct"),
+        "must not emit spcPct in exact_pt mode"
+    );
     assert!(s1_xml.contains("eaLnBrk=\"1\""));
     assert!(s1_xml.contains("<a:tbl>"));
     assert!(s1_xml.contains("<a:ea typeface="));
@@ -449,7 +483,10 @@ fn pptx_export_exact_spc_pts_notes_master_and_template_cloning() {
 
     // Verify bidirectional notesSlide relationships and synthesized notesMaster.
     assert!(z.by_name("ppt/notesMasters/notesMaster1.xml").is_ok());
-    assert!(z.by_name("ppt/notesSlides/_rels/notesSlide1.xml.rels").is_ok());
+    assert!(
+        z.by_name("ppt/notesSlides/_rels/notesSlide1.xml.rels")
+            .is_ok()
+    );
 
     // Inject custom media + <p:extLst> marker into PPTX to simulate enterprise template.
     let mut tpl_cur = Cursor::new(Vec::new());
@@ -472,7 +509,8 @@ fn pptx_export_exact_spc_pts_notes_master_and_template_cloning() {
                 tw.raw_copy_file(f).unwrap();
             }
         }
-        tw.start_file("ppt/media/custom-brand-logo.bin", opts).unwrap();
+        tw.start_file("ppt/media/custom-brand-logo.bin", opts)
+            .unwrap();
         tw.write_all(b"BRAND_LOGO_MAGIC_BYTES").unwrap();
         tw.finish().unwrap();
     }
@@ -509,7 +547,10 @@ fn pptx_export_exact_spc_pts_notes_master_and_template_cloning() {
         .unwrap()
         .read_to_string(&mut pres)
         .unwrap();
-    assert!(pres.contains("{DEADBEEF}"), "template extLst must be preserved");
+    assert!(
+        pres.contains("{DEADBEEF}"),
+        "template extLst must be preserved"
+    );
     assert_eq!(pres.matches("<p:sldId ").count(), 3);
 }
 

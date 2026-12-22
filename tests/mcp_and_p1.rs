@@ -21,7 +21,7 @@ use rust_pptx::ooxml_ops::{
 };
 use rust_pptx::ooxml_read::{read_pptx, read_pptx_bytes};
 use rust_pptx::pipeline::{LoopOptions, format_font_report, run_pipeline};
-use rust_pptx::render_png::{RenderOptions, render_slide_png, render_slide_pixmap};
+use rust_pptx::render_png::{RenderOptions, render_slide_pixmap, render_slide_png};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -240,9 +240,13 @@ fn quantized_png_and_preview_parity_and_theme_colors() {
     for y in 0..256u32 {
         for x in 0..256u32 {
             let idx = (y * 256 + x) as usize;
-            grad.pixels_mut()[idx] =
-                tiny_skia::PremultipliedColorU8::from_rgba(x as u8, y as u8, ((x + y) / 2) as u8, 255)
-                    .unwrap();
+            grad.pixels_mut()[idx] = tiny_skia::PremultipliedColorU8::from_rgba(
+                x as u8,
+                y as u8,
+                ((x + y) / 2) as u8,
+                255,
+            )
+            .unwrap();
         }
     }
     let rgb_grad = encode_pixmap_png(&grad, false).unwrap();
@@ -294,8 +298,18 @@ fn quantized_png_and_preview_parity_and_theme_colors() {
     let cdata = ChartData {
         categories: vec!["A".into(), "B".into(), "C".into()],
         series: vec![
-            ChartSeries { name: "S1".into(), values: vec![10.0, 20.0, f64::NAN], color: Some(HexColor("#2563EB".into())), ..Default::default() },
-            ChartSeries { name: "S2".into(), values: vec![15.0, 25.0, 10.0], color: Some(HexColor("#10B981".into())), ..Default::default() },
+            ChartSeries {
+                name: "S1".into(),
+                values: vec![10.0, 20.0, f64::NAN],
+                color: Some(HexColor("#2563EB".into())),
+                ..Default::default()
+            },
+            ChartSeries {
+                name: "S2".into(),
+                values: vec![15.0, 25.0, 10.0],
+                color: Some(HexColor("#10B981".into())),
+                ..Default::default()
+            },
         ],
         stacked: true,
         show_legend: true,
@@ -303,7 +317,19 @@ fn quantized_png_and_preview_parity_and_theme_colors() {
         y_axis_label: None,
         ..Default::default()
     };
-    render_chart_data(&mut cpm, Rect::new(0.0, 0.0, 300.0, 200.0), "Stacked", ChartKind::Area, &cdata, None, &Theme::default(), &mut meas, 1.0, 1.0, &mut |_, _, _, _, _, _, _, _| {});
+    render_chart_data(
+        &mut cpm,
+        Rect::new(0.0, 0.0, 300.0, 200.0),
+        "Stacked",
+        ChartKind::Area,
+        &cdata,
+        None,
+        &Theme::default(),
+        &mut meas,
+        1.0,
+        1.0,
+        &mut |_, _, _, _, _, _, _, _| {},
+    );
 
     // 3. OOXML read: tint/shade/lumMod/lumOff + p:style fillRef/fontRef + gradient table cell + rounded/ellipse pic.
     let mut buf = Cursor::new(Vec::new());
@@ -316,9 +342,11 @@ fn quantized_png_and_preview_parity_and_theme_colors() {
         zw.write_all(br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/></Relationships>"#).unwrap();
         zw.start_file("ppt/presentation.xml", opts).unwrap();
         zw.write_all(br#"<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>"#).unwrap();
-        zw.start_file("ppt/_rels/presentation.xml.rels", opts).unwrap();
+        zw.start_file("ppt/_rels/presentation.xml.rels", opts)
+            .unwrap();
         zw.write_all(br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>"#).unwrap();
-        zw.start_file("ppt/slides/_rels/slide1.xml.rels", opts).unwrap();
+        zw.start_file("ppt/slides/_rels/slide1.xml.rels", opts)
+            .unwrap();
         zw.write_all(br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/p.png"/></Relationships>"#).unwrap();
         zw.start_file("ppt/media/p.png", opts).unwrap();
         zw.write_all(&q_flat).unwrap();
@@ -349,7 +377,17 @@ fn quantized_png_and_preview_parity_and_theme_colors() {
         panic!("expected table");
     }
     let mut cache = HashMap::new();
-    let _ = render_slide_pixmap(&loaded.resolved.slides[0], &loaded.resolved.canvas, &loaded.resolved.theme, &mut meas, &loaded.assets, &mut cache, None, &RenderOptions::default()).unwrap();
+    let _ = render_slide_pixmap(
+        &loaded.resolved.slides[0],
+        &loaded.resolved.canvas,
+        &loaded.resolved.theme,
+        &mut meas,
+        &loaded.assets,
+        &mut cache,
+        None,
+        &RenderOptions::default(),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -393,7 +431,8 @@ fn smartart_and_comments_single_owner_cloning_and_validation() {
         }
         zw.start_file("ppt/diagrams/data1.xml", opts).unwrap();
         zw.write_all(br#"<?xml version="1.0"?><dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram"/>"#).unwrap();
-        zw.start_file("ppt/diagrams/_rels/data1.xml.rels", opts).unwrap();
+        zw.start_file("ppt/diagrams/_rels/data1.xml.rels", opts)
+            .unwrap();
         zw.write_all(br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>"#).unwrap();
         zw.start_file("ppt/comments/comment_abc.xml", opts).unwrap();
         zw.write_all(br#"<?xml version="1.0"?><p:cmLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>"#).unwrap();
@@ -409,7 +448,11 @@ fn smartart_and_comments_single_owner_cloning_and_validation() {
     let za = zip::ZipArchive::new(Cursor::new(&duped)).unwrap();
     let names: Vec<String> = za.file_names().flatten().map(|s| s.into_owned()).collect();
     assert!(names.iter().any(|n| n == "ppt/diagrams/data2.xml"));
-    assert!(names.iter().any(|n| n == "ppt/diagrams/_rels/data2.xml.rels"));
+    assert!(
+        names
+            .iter()
+            .any(|n| n == "ppt/diagrams/_rels/data2.xml.rels")
+    );
     assert!(names.iter().any(|n| n == "ppt/comments/comment_abc_2.xml"));
 }
 
@@ -457,86 +500,170 @@ fn mcp_protocol_all_tools_errors_and_binary_stdio() {
     assert_eq!(resps[1]["error"]["code"], -32600);
     assert_eq!(resps[2]["result"]["serverInfo"]["name"], "rust-pptx");
     assert_eq!(resps[3]["result"], json!({}));
-    assert_eq!(resps[4]["result"]["tools"].as_array().unwrap().len(), 12);
+    assert_eq!(resps[4]["result"]["tools"].as_array().unwrap().len(), 13);
     assert_eq!(resps[5]["error"]["code"], -32601);
     assert_eq!(resps[6]["error"]["code"], -32602);
 
     // 1. get_schemas
-    for w in ["layout-ir", "figure", "critique-report", "both", "all"] {
-        assert_eq!(call(10, "get_schemas", json!({ "which": w }))["isError"], false);
+    for w in [
+        "layout-ir",
+        "figure",
+        "critique-report",
+        "pptx-edit-plan",
+        "both",
+        "all",
+    ] {
+        assert_eq!(
+            call(10, "get_schemas", json!({ "which": w }))["isError"],
+            false
+        );
     }
-    assert_eq!(call(11, "get_schemas", json!({ "which": "bad" }))["isError"], true);
+    assert_eq!(
+        call(11, "get_schemas", json!({ "which": "bad" }))["isError"],
+        true
+    );
 
     // 2. build_deck (input_path + inline deck)
-    let r_build = call(12, "build_deck", json!({
-        "input_path": sample,
-        "pptx_path": out_pptx,
-        "png_dir": png_dir,
-        "png_scale": 0.5,
-        "quantize_png": true,
-        "thumbnail_path": thumb,
-        "validate_pptx": true,
-        "auto_patch": true,
-        "max_iters": 3
-    }));
+    let r_build = call(
+        12,
+        "build_deck",
+        json!({
+            "input_path": sample,
+            "pptx_path": out_pptx,
+            "png_dir": png_dir,
+            "png_scale": 0.5,
+            "quantize_png": true,
+            "thumbnail_path": thumb,
+            "validate_pptx": true,
+            "auto_patch": true,
+            "max_iters": 3
+        }),
+    );
     assert_eq!(r_build["isError"], false, "{}", r_build);
     assert!(out_pptx.exists() && thumb.exists());
 
     let inline_pptx = td.join("inline.pptx");
-    let r_inline = call(13, "build_deck", json!({
-        "deck": {
-            "schema_version": "0.2.0",
-            "meta": { "title": "Inline" },
-            "slides": [{ "id": "s1", "nodes": [{ "id": "t", "kind": { "type": "title", "text": "Hi {{name}}" } }] }]
-        },
-        "pptx_path": inline_pptx,
-        "inline_chart_data": true
-    }));
+    let r_inline = call(
+        13,
+        "build_deck",
+        json!({
+            "deck": {
+                "schema_version": "0.2.0",
+                "meta": { "title": "Inline" },
+                "slides": [{ "id": "s1", "nodes": [{ "id": "t", "kind": { "type": "title", "text": "Hi {{name}}" } }] }]
+            },
+            "pptx_path": inline_pptx,
+            "inline_chart_data": true
+        }),
+    );
     assert_eq!(r_inline["isError"], false, "{}", r_inline);
     assert_eq!(call(14, "build_deck", json!({}))["isError"], true);
-    assert_eq!(call(15, "build_deck", json!({ "deck": {}, "input_path": "a.json" }))["isError"], true);
+    assert_eq!(
+        call(
+            15,
+            "build_deck",
+            json!({ "deck": {}, "input_path": "a.json" })
+        )["isError"],
+        true
+    );
 
     // 3. critique_deck (pptx + json)
-    assert_eq!(call(16, "critique_deck", json!({ "input_path": out_pptx }))["isError"], false);
-    assert_eq!(call(17, "critique_deck", json!({ "input_path": sample }))["isError"], false);
+    assert_eq!(
+        call(16, "critique_deck", json!({ "input_path": out_pptx }))["isError"],
+        false
+    );
+    assert_eq!(
+        call(17, "critique_deck", json!({ "input_path": sample }))["isError"],
+        false
+    );
 
     // 4. fix_pptx
-    assert_eq!(call(18, "fix_pptx", json!({
-        "input_path": out_pptx,
-        "output_path": fixed_pptx,
-        "min_font_pt": 11.0,
-        "min_caption_font_pt": 9.0,
-        "keep_spc_pct": false
-    }))["isError"], false);
+    assert_eq!(
+        call(
+            18,
+            "fix_pptx",
+            json!({
+                "input_path": out_pptx,
+                "output_path": fixed_pptx,
+                "min_font_pt": 11.0,
+                "min_caption_font_pt": 9.0,
+                "keep_spc_pct": false
+            })
+        )["isError"],
+        false
+    );
 
     // 5. render_pptx (pptx + json + error when missing outputs)
-    assert_eq!(call(19, "render_pptx", json!({
-        "input_path": fixed_pptx,
-        "png_dir": td.join("rp"),
-        "thumbnail_path": td.join("rt.png"),
-        "scale": 0.5,
-        "balanced_png": true,
-        "debug_overlay": true
-    }))["isError"], false);
-    assert_eq!(call(20, "render_pptx", json!({ "input_path": sample, "png_dir": td.join("rj"), "scale": 0.5 }))["isError"], false);
-    assert_eq!(call(21, "render_pptx", json!({ "input_path": fixed_pptx }))["isError"], true);
+    assert_eq!(
+        call(
+            19,
+            "render_pptx",
+            json!({
+                "input_path": fixed_pptx,
+                "png_dir": td.join("rp"),
+                "thumbnail_path": td.join("rt.png"),
+                "scale": 0.5,
+                "balanced_png": true,
+                "debug_overlay": true
+            })
+        )["isError"],
+        false
+    );
+    assert_eq!(
+        call(
+            20,
+            "render_pptx",
+            json!({ "input_path": sample, "png_dir": td.join("rj"), "scale": 0.5 })
+        )["isError"],
+        false
+    );
+    assert_eq!(
+        call(21, "render_pptx", json!({ "input_path": fixed_pptx }))["isError"],
+        true
+    );
 
     // 6. inspect_pptx (json + markdown)
-    assert_eq!(call(22, "inspect_pptx", json!({ "input_path": inline_pptx }))["isError"], false);
-    let r_md = call(23, "inspect_pptx", json!({ "input_path": inline_pptx, "format": "markdown" }));
+    assert_eq!(
+        call(22, "inspect_pptx", json!({ "input_path": inline_pptx }))["isError"],
+        false
+    );
+    let r_md = call(
+        23,
+        "inspect_pptx",
+        json!({ "input_path": inline_pptx, "format": "markdown" }),
+    );
     assert_eq!(r_md["isError"], false);
-    assert!(r_md["content"][0]["text"].as_str().unwrap().contains("Hi {{name}}"));
+    assert!(
+        r_md["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Hi {{name}}")
+    );
 
     // 7. replace_pptx (with auto_fix)
-    assert_eq!(call(24, "replace_pptx", json!({
-        "input_path": inline_pptx,
-        "output_path": repl_pptx,
-        "variables": { "name": "Agent" },
-        "auto_fix": true
-    }))["isError"], false);
+    assert_eq!(
+        call(
+            24,
+            "replace_pptx",
+            json!({
+                "input_path": inline_pptx,
+                "output_path": repl_pptx,
+                "variables": { "name": "Agent" },
+                "auto_fix": true
+            })
+        )["isError"],
+        false
+    );
 
     // 8. validate_pptx (with critique) + unknown tool
-    assert_eq!(call(25, "validate_pptx", json!({ "input_path": repl_pptx, "critique": true }))["isError"], false);
+    assert_eq!(
+        call(
+            25,
+            "validate_pptx",
+            json!({ "input_path": repl_pptx, "critique": true })
+        )["isError"],
+        false
+    );
     assert_eq!(call(26, "no_such_tool", json!({}))["isError"], true);
 
     // 9. Spawn real `rust-pptx mcp` CLI binary over stdio.
@@ -582,11 +709,31 @@ fn corpus_real_world_regression_when_present() {
         let bytes = fs::read(&p).unwrap();
         let (cleaned, _) = clean_pptx_bytes(&bytes).unwrap();
         let (duped, _) = rearrange_pptx_bytes(&bytes, &[0, 0], false).unwrap();
-        let (fixed, _) = fix_pptx_bytes(&bytes, &mut meas, &FixOptions { max_iters: 2, ..Default::default() }).unwrap();
+        let (fixed, _) = fix_pptx_bytes(
+            &bytes,
+            &mut meas,
+            &FixOptions {
+                max_iters: 2,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         if orig_valid {
-            assert!(validate_pptx_bytes(&cleaned).unwrap().valid, "clean regression on {}", p.display());
-            assert!(validate_pptx_bytes(&duped).unwrap().valid, "dup regression on {}", p.display());
-            assert!(validate_pptx_bytes(&fixed).unwrap().valid, "fix regression on {}", p.display());
+            assert!(
+                validate_pptx_bytes(&cleaned).unwrap().valid,
+                "clean regression on {}",
+                p.display()
+            );
+            assert!(
+                validate_pptx_bytes(&duped).unwrap().valid,
+                "dup regression on {}",
+                p.display()
+            );
+            assert!(
+                validate_pptx_bytes(&fixed).unwrap().valid,
+                "fix regression on {}",
+                p.display()
+            );
         }
     }
     assert!(count > 0);
@@ -595,12 +742,24 @@ fn corpus_real_world_regression_when_present() {
 #[test]
 fn hardening_mcp_sandbox_zip_names_grpsp_and_combo_chart() {
     use rust_pptx::charts::render_chart_xml;
-    use rust_pptx::mcp::{McpConfig, handle_json_line_with_config, serve_reader_writer_with_config};
+    use rust_pptx::mcp::{
+        McpConfig, handle_json_line_with_config, serve_reader_writer_with_config,
+    };
     use rust_pptx::security::{scan_archive_names, validate_zip_entry_name};
 
     // 1. Windows reserved device names & case-insensitive duplicate ZIP entries rejected.
-    for bad in ["CON", "ppt/nul.xml", "ppt/slides/Aux .txt", "COM1", "lpt9.rels", "PRN"] {
-        assert!(validate_zip_entry_name(bad).is_err(), "expected reject for {bad}");
+    for bad in [
+        "CON",
+        "ppt/nul.xml",
+        "ppt/slides/Aux .txt",
+        "COM1",
+        "lpt9.rels",
+        "PRN",
+    ] {
+        assert!(
+            validate_zip_entry_name(bad).is_err(),
+            "expected reject for {bad}"
+        );
     }
     assert!(validate_zip_entry_name("ppt/slides/console.xml").is_ok());
     let mut dup_zip = Cursor::new(Vec::new());
@@ -656,13 +815,20 @@ fn hardening_mcp_sandbox_zip_names_grpsp_and_combo_chart() {
                 "pptx_path": esc_out
             }}
         }).to_string();
-        assert_eq!(handle_json_line_with_config(&req_esc, &cfg).unwrap()["result"]["isError"], true);
+        assert_eq!(
+            handle_json_line_with_config(&req_esc, &cfg).unwrap()["result"]["isError"],
+            true
+        );
 
         let req_rel_esc = json!({
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
             "params": { "name": "inspect_pptx", "arguments": { "input_path": "../secret.pptx" } }
-        }).to_string();
-        assert_eq!(handle_json_line_with_config(&req_rel_esc, &cfg).unwrap()["result"]["isError"], true);
+        })
+        .to_string();
+        assert_eq!(
+            handle_json_line_with_config(&req_rel_esc, &cfg).unwrap()["result"]["isError"],
+            true
+        );
 
         // Escaping font_dirs override is rejected.
         let req_font_esc = json!({
@@ -672,7 +838,10 @@ fn hardening_mcp_sandbox_zip_names_grpsp_and_combo_chart() {
                 "font_dirs": [outside]
             }}
         }).to_string();
-        assert_eq!(handle_json_line_with_config(&req_font_esc, &cfg).unwrap()["result"]["isError"], true);
+        assert_eq!(
+            handle_json_line_with_config(&req_font_esc, &cfg).unwrap()["result"]["isError"],
+            true
+        );
 
         // Writing inside relative path of workspace_root succeeds (even with trusted external server fonts).
         let req_ok = json!({
@@ -704,11 +873,14 @@ fn hardening_mcp_sandbox_zip_names_grpsp_and_combo_chart() {
             &serde_json::from_value::<Deck>(json!({
                 "schema_version": "0.2.0", "meta": { "title": "G" },
                 "slides": [{ "id": "s1", "nodes": [] }]
-            })).unwrap(),
+            }))
+            .unwrap(),
             &mut ApproximateMeasurer::new(),
-        ).unwrap(),
+        )
+        .unwrap(),
         &Default::default(),
-    ).unwrap();
+    )
+    .unwrap();
     let mut gbuf = Cursor::new(Vec::new());
     {
         let mut za = zip::ZipArchive::new(Cursor::new(&base_pptx)).unwrap();
@@ -731,19 +903,41 @@ fn hardening_mcp_sandbox_zip_names_grpsp_and_combo_chart() {
         }
         zw.finish().unwrap();
     }
-    let (gfixed, _) = fix_pptx_bytes(&gbuf.into_inner(), &mut ApproximateMeasurer::new(), &FixOptions::default()).unwrap();
+    let (gfixed, _) = fix_pptx_bytes(
+        &gbuf.into_inner(),
+        &mut ApproximateMeasurer::new(),
+        &FixOptions::default(),
+    )
+    .unwrap();
     let mut gza = zip::ZipArchive::new(Cursor::new(gfixed)).unwrap();
     let mut s1 = String::new();
-    std::io::Read::read_to_string(&mut gza.by_name("ppt/slides/slide1.xml").unwrap(), &mut s1).unwrap();
-    assert!(s1.contains(r#"x="2900000" y="1100000""#), "grouped child off was overwritten: {s1}");
-    assert!(s1.contains(r#"cx="500000" cy="100000""#), "grouped child ext was overwritten: {s1}");
+    std::io::Read::read_to_string(&mut gza.by_name("ppt/slides/slide1.xml").unwrap(), &mut s1)
+        .unwrap();
+    assert!(
+        s1.contains(r#"x="2900000" y="1100000""#),
+        "grouped child off was overwritten: {s1}"
+    );
+    assert!(
+        s1.contains(r#"cx="500000" cy="100000""#),
+        "grouped child ext was overwritten: {s1}"
+    );
 
     // 4. `ChartKind::Combo` emits both `<c:barChart>` and `<c:lineChart>` and round-trips as Combo.
     let combo = ChartData {
         categories: vec!["J".into(), "F".into(), "M".into()],
         series: vec![
-            ChartSeries { name: "Vol".into(), values: vec![50.0, 70.0, 65.0], color: None, ..Default::default() },
-            ChartSeries { name: "Ref".into(), values: vec![40.0, 55.0, 60.0], color: None, ..Default::default() },
+            ChartSeries {
+                name: "Vol".into(),
+                values: vec![50.0, 70.0, 65.0],
+                color: None,
+                ..Default::default()
+            },
+            ChartSeries {
+                name: "Ref".into(),
+                values: vec![40.0, 55.0, 60.0],
+                color: None,
+                ..Default::default()
+            },
         ],
         stacked: true,
         show_legend: true,
@@ -751,7 +945,17 @@ fn hardening_mcp_sandbox_zip_names_grpsp_and_combo_chart() {
         y_axis_label: None,
         ..Default::default()
     };
-    let cxml = String::from_utf8(render_chart_xml("Combo", ChartKind::Combo, &combo, &Theme::default(), "en-US").unwrap()).unwrap();
+    let cxml = String::from_utf8(
+        render_chart_xml(
+            "Combo",
+            ChartKind::Combo,
+            &combo,
+            &Theme::default(),
+            "en-US",
+        )
+        .unwrap(),
+    )
+    .unwrap();
     assert!(cxml.contains("<c:barChart>") && cxml.contains("<c:lineChart>"));
     let (cpptx, _) = rust_pptx::export_pptx::export_pptx_to_bytes(
         &layout_deck(
@@ -779,11 +983,25 @@ fn hardening_mcp_sandbox_zip_names_grpsp_and_combo_chart() {
         assert!(pnames.iter().any(|n| n == "ppt/charts/style2.xml"));
         assert!(pnames.iter().any(|n| n == "ppt/charts/colors2.xml"));
         let mut c2 = String::new();
-        std::io::Read::read_to_string(&mut pza.by_name("ppt/comments/comment2.xml").unwrap(), &mut c2).unwrap();
-        assert!(c2.contains(r#"idx="2""#), "comment2 idx not renumbered: {c2}");
+        std::io::Read::read_to_string(
+            &mut pza.by_name("ppt/comments/comment2.xml").unwrap(),
+            &mut c2,
+        )
+        .unwrap();
+        assert!(
+            c2.contains(r#"idx="2""#),
+            "comment2 idx not renumbered: {c2}"
+        );
         let mut auth = String::new();
-        std::io::Read::read_to_string(&mut pza.by_name("ppt/commentAuthors.xml").unwrap(), &mut auth).unwrap();
-        assert!(auth.contains(r#"lastIdx="2""#), "commentAuthors lastIdx not updated: {auth}");
+        std::io::Read::read_to_string(
+            &mut pza.by_name("ppt/commentAuthors.xml").unwrap(),
+            &mut auth,
+        )
+        .unwrap();
+        assert!(
+            auth.contains(r#"lastIdx="2""#),
+            "commentAuthors lastIdx not updated: {auth}"
+        );
     }
 }
 
@@ -812,39 +1030,41 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
     )
     .unwrap();
 
-    let build_pptx = |slide1_xml: &str, extra_rels: &str, extra_parts: &[(&str, &[u8])]| -> Vec<u8> {
-        let mut out = Cursor::new(Vec::new());
-        {
-            let mut za = zip::ZipArchive::new(Cursor::new(&base_pptx)).unwrap();
-            let mut zw = ZipWriter::new(&mut out);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            for i in 0..za.len() {
-                let mut e = za.by_index(i).unwrap();
-                let nm = e.name().unwrap().into_owned();
-                let mut data = Vec::new();
-                std::io::Read::read_to_end(&mut e, &mut data).unwrap();
-                if extra_parts.iter().any(|(p, _)| *p == nm) {
-                    continue;
+    let build_pptx =
+        |slide1_xml: &str, extra_rels: &str, extra_parts: &[(&str, &[u8])]| -> Vec<u8> {
+            let mut out = Cursor::new(Vec::new());
+            {
+                let mut za = zip::ZipArchive::new(Cursor::new(&base_pptx)).unwrap();
+                let mut zw = ZipWriter::new(&mut out);
+                let opts =
+                    SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+                for i in 0..za.len() {
+                    let mut e = za.by_index(i).unwrap();
+                    let nm = e.name().unwrap().into_owned();
+                    let mut data = Vec::new();
+                    std::io::Read::read_to_end(&mut e, &mut data).unwrap();
+                    if extra_parts.iter().any(|(p, _)| *p == nm) {
+                        continue;
+                    }
+                    if nm == "ppt/slides/slide1.xml" {
+                        data = slide1_xml.as_bytes().to_vec();
+                    } else if nm == "ppt/slides/_rels/slide1.xml.rels" && !extra_rels.is_empty() {
+                        let s = String::from_utf8(data)
+                            .unwrap()
+                            .replace("</Relationships>", &format!("{extra_rels}</Relationships>"));
+                        data = s.into_bytes();
+                    }
+                    zw.start_file(&nm, opts).unwrap();
+                    zw.write_all(&data).unwrap();
                 }
-                if nm == "ppt/slides/slide1.xml" {
-                    data = slide1_xml.as_bytes().to_vec();
-                } else if nm == "ppt/slides/_rels/slide1.xml.rels" && !extra_rels.is_empty() {
-                    let s = String::from_utf8(data)
-                        .unwrap()
-                        .replace("</Relationships>", &format!("{extra_rels}</Relationships>"));
-                    data = s.into_bytes();
+                for (p, bytes) in extra_parts {
+                    zw.start_file(*p, opts).unwrap();
+                    zw.write_all(bytes).unwrap();
                 }
-                zw.start_file(&nm, opts).unwrap();
-                zw.write_all(&data).unwrap();
+                zw.finish().unwrap();
             }
-            for (p, bytes) in extra_parts {
-                zw.start_file(*p, opts).unwrap();
-                zw.write_all(bytes).unwrap();
-            }
-            zw.finish().unwrap();
-        }
-        out.into_inner()
-    };
+            out.into_inner()
+        };
 
     // 1. OLE2 encrypted / legacy binary `.ppt` detection across read & ops.
     let mut ole2 = vec![0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -853,13 +1073,33 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
         read_pptx_bytes(&ole2, None),
         Err(ReadPptxError::EncryptedOrLegacyBinary)
     ));
-    assert!(validate_pptx_bytes(&ole2).unwrap_err().to_string().contains("OLE2"));
-    assert!(clean_pptx_bytes(&ole2).unwrap_err().to_string().contains("OLE2"));
-    assert!(rearrange_pptx_bytes(&ole2, &[0], false).unwrap_err().to_string().contains("OLE2"));
+    assert!(
+        validate_pptx_bytes(&ole2)
+            .unwrap_err()
+            .to_string()
+            .contains("OLE2")
+    );
+    assert!(
+        clean_pptx_bytes(&ole2)
+            .unwrap_err()
+            .to_string()
+            .contains("OLE2")
+    );
+    assert!(
+        rearrange_pptx_bytes(&ole2, &[0], false)
+            .unwrap_err()
+            .to_string()
+            .contains("OLE2")
+    );
     let td = temp_dir("adv-ole2");
     let ole_path = td.join("encrypted.pptx");
     fs::write(&ole_path, &ole2).unwrap();
-    assert!(unpack_pptx(&ole_path, &td.join("u")).unwrap_err().to_string().contains("OLE2"));
+    assert!(
+        unpack_pptx(&ole_path, &td.join("u"))
+            .unwrap_err()
+            .to_string()
+            .contains("OLE2")
+    );
 
     // 2. Tiny valid 4x4 PNG for asymmetric/negative srcRect + shape/customPath image clipping.
     let mut pm = tiny_skia::Pixmap::new(4, 4).unwrap();
@@ -1074,8 +1314,15 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
     let gchild = s1.nodes.iter().find(|n| n.id == "GChild").unwrap();
     assert!(gchild.style.flip_h && gchild.style.flip_v);
     // Parent rot=-90 with flipH=true (parity odd) flips child +30 to -30 -> total -120 deg!
-    assert!((gchild.style.rotation_deg - (-120.0)).abs() < 0.5, "got {}", gchild.style.rotation_deg);
-    if let ResolvedContent::Decor { style: Some(ts), .. } = &gchild.content {
+    assert!(
+        (gchild.style.rotation_deg - (-120.0)).abs() < 0.5,
+        "got {}",
+        gchild.style.rotation_deg
+    );
+    if let ResolvedContent::Decor {
+        style: Some(ts), ..
+    } = &gchild.content
+    {
         assert_eq!(ts.align, TextAlign::Right);
     } else {
         panic!("expected Decor with UpArrow style on GChild");
@@ -1083,10 +1330,24 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
 
     // Check custGeom parsed with all guide ops & path ops.
     let cust = s1.nodes.iter().find(|n| n.id == "CustAll").unwrap();
-    let cp = cust.style.custom_path.as_ref().expect("custom_path missing");
+    let cp = cust
+        .style
+        .custom_path
+        .as_ref()
+        .expect("custom_path missing");
     assert!(cp.subpaths[0].ops.len() >= 6);
-    assert!(cp.subpaths[0].ops.iter().any(|o| matches!(o, PathOp::QuadTo { .. })));
-    assert!(cp.subpaths[0].ops.iter().any(|o| matches!(o, PathOp::CubicTo { .. })));
+    assert!(
+        cp.subpaths[0]
+            .ops
+            .iter()
+            .any(|o| matches!(o, PathOp::QuadTo { .. }))
+    );
+    assert!(
+        cp.subpaths[0]
+            .ops
+            .iter()
+            .any(|o| matches!(o, PathOp::CubicTo { .. }))
+    );
 
     // Check asymmetric + negative srcRect & custGeom mask on picture.
     let cpic = s1.nodes.iter().find(|n| n.id == "CropPic").unwrap();
@@ -1104,7 +1365,15 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
     // Check OMML equation extraction inside mc:AlternateContent.
     let math = s1.nodes.iter().find(|n| n.id == "MathBox").unwrap();
     if let ResolvedContent::Text { text, .. } = &math.content {
-        assert!(text.contains("(a/b)") && text.contains("x^2") && text.contains("y_i") && text.contains("z_0^n") && text.contains("3√(k)") && text.contains("∑_1^N [t]"), "unexpected omml: {text}");
+        assert!(
+            text.contains("(a/b)")
+                && text.contains("x^2")
+                && text.contains("y_i")
+                && text.contains("z_0^n")
+                && text.contains("3√(k)")
+                && text.contains("∑_1^N [t]"),
+            "unexpected omml: {text}"
+        );
     } else {
         panic!("expected Text on MathBox");
     }
@@ -1112,16 +1381,37 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
     // Check custom tableStyles.xml all-parts layering & cell override.
     let tbl = s1.nodes.iter().find(|n| n.id == "StyledTbl").unwrap();
     if let ResolvedContent::Table { rows, .. } = &tbl.content {
-        assert_eq!(rows[0][0].fill.as_ref().map(HexColor::as_str), Some("#1E3A8A")); // nwCell
-        assert_eq!(rows[0][3].fill.as_ref().map(HexColor::as_str), Some("#115E59")); // neCell
-        assert_eq!(rows[3][0].fill.as_ref().map(HexColor::as_str), Some("#312E81")); // swCell
-        assert_eq!(rows[3][3].fill.as_ref().map(HexColor::as_str), Some("#134E4A")); // seCell
-        assert_eq!(rows[0][1].fill.as_ref().map(HexColor::as_str), Some("#1D4ED8")); // firstRow
-        assert_eq!(rows[1][1].fill.as_ref().map(HexColor::as_str), Some("#FEF08A")); // explicit override
+        assert_eq!(
+            rows[0][0].fill.as_ref().map(HexColor::as_str),
+            Some("#1E3A8A")
+        ); // nwCell
+        assert_eq!(
+            rows[0][3].fill.as_ref().map(HexColor::as_str),
+            Some("#115E59")
+        ); // neCell
+        assert_eq!(
+            rows[3][0].fill.as_ref().map(HexColor::as_str),
+            Some("#312E81")
+        ); // swCell
+        assert_eq!(
+            rows[3][3].fill.as_ref().map(HexColor::as_str),
+            Some("#134E4A")
+        ); // seCell
+        assert_eq!(
+            rows[0][1].fill.as_ref().map(HexColor::as_str),
+            Some("#1D4ED8")
+        ); // firstRow
+        assert_eq!(
+            rows[1][1].fill.as_ref().map(HexColor::as_str),
+            Some("#FEF08A")
+        ); // explicit override
         assert!(rows[1][1].borders.as_ref().unwrap().left.is_none()); // explicit lnL noFill
         assert!(rows[1][1].borders.as_ref().unwrap().bottom.is_some()); // explicit lnB purple
         assert!(rows[1][2].fill.is_none()); // explicit tcPr noFill
-        assert_eq!(rows[1][3].fill.as_ref().map(HexColor::as_str), Some("#0F766E")); // lastCol
+        assert_eq!(
+            rows[1][3].fill.as_ref().map(HexColor::as_str),
+            Some("#0F766E")
+        ); // lastCol
     } else {
         panic!("expected Table");
     }
@@ -1129,7 +1419,10 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
     // Check SmartArt data*.xml graceful fallback text.
     let sa_fb = s1.nodes.iter().find(|n| n.id == "SaFallback").unwrap();
     if let ResolvedContent::Text { text, .. } = &sa_fb.content {
-        assert!(text.contains("Alpha Step") && text.contains("Beta Step"), "got {text}");
+        assert!(
+            text.contains("Alpha Step") && text.contains("Beta Step"),
+            "got {text}"
+        );
     } else {
         panic!("expected fallback text for SaFallback");
     }
@@ -1161,11 +1454,19 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
     );
     let builtins_pptx = build_pptx(&builtins_xml, "", &[]);
     let builtins_loaded = read_pptx_bytes(&builtins_pptx, None).unwrap();
-    assert_eq!(builtins_loaded.resolved.slides[0].nodes.len(), builtin_guids.len());
+    assert_eq!(
+        builtins_loaded.resolved.slides[0].nodes.len(),
+        builtin_guids.len()
+    );
     // Light2 (idx 3) and Medium2 (idx 6) must have colored header fills.
     for idx in [3usize, 6, 9, 10] {
-        if let ResolvedContent::Table { rows, .. } = &builtins_loaded.resolved.slides[0].nodes[idx].content {
-            assert!(rows[0][0].fill.is_some(), "builtin style idx={idx} missing header fill");
+        if let ResolvedContent::Table { rows, .. } =
+            &builtins_loaded.resolved.slides[0].nodes[idx].content
+        {
+            assert!(
+                rows[0][0].fill.is_some(),
+                "builtin style idx={idx} missing header fill"
+            );
         }
     }
 
@@ -1211,17 +1512,28 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
     .unwrap();
     assert!(validate_pptx_bytes(&p_pptx).unwrap().valid);
     let p_rt = read_pptx_bytes(&p_pptx, None).unwrap();
-    let rt_img = p_rt.resolved.slides[0].nodes.iter().find(|n| n.id == "img-crop").unwrap();
+    let rt_img = p_rt.resolved.slides[0]
+        .nodes
+        .iter()
+        .find(|n| n.id == "img-crop")
+        .unwrap();
     assert!(rt_img.style.flip_v);
     if let ResolvedContent::Image { crop: Some(c), .. } = &rt_img.content {
         assert!((c[0] - 0.3).abs() < 0.01 && (c[1] - 0.2).abs() < 0.01);
     } else {
         panic!("expected round-tripped asymmetric crop");
     }
-    let rt_ch = p_rt.resolved.slides[0].nodes.iter().find(|n| n.id == "ch-par").unwrap();
+    let rt_ch = p_rt.resolved.slides[0]
+        .nodes
+        .iter()
+        .find(|n| n.id == "ch-par")
+        .unwrap();
     if let ResolvedContent::ChartSlot { data: Some(d), .. } = &rt_ch.content {
         assert!(d.show_values);
-        assert_eq!(d.series[0].color.as_ref().map(HexColor::as_str), Some("#7C3AED"));
+        assert_eq!(
+            d.series[0].color.as_ref().map(HexColor::as_str),
+            Some("#7C3AED")
+        );
         assert_eq!(d.y_axis_label.as_deref(), Some("Units"));
     } else {
         panic!("expected round-tripped chart parity");
@@ -1230,16 +1542,58 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
     if let Some(fcfg) = font_config() {
         let mut meas = CosmicMeasurer::new(fcfg).unwrap();
         let mut cache = std::collections::HashMap::new();
-        let ro = RenderOptions { scale: 0.75, ..Default::default() };
-        let _ = render_slide_pixmap(&loaded.resolved.slides[0], &loaded.resolved.canvas, &loaded.resolved.theme, &mut meas, &loaded.assets, &mut cache, None, &ro).unwrap();
-        let _ = render_slide_pixmap(&builtins_loaded.resolved.slides[0], &builtins_loaded.resolved.canvas, &builtins_loaded.resolved.theme, &mut meas, &builtins_loaded.assets, &mut cache, None, &ro).unwrap();
-        let _ = render_slide_pixmap(&resolved_p.slides[0], &resolved_p.canvas, &resolved_p.theme, &mut meas, &assets, &mut cache, None, &ro).unwrap();
+        let ro = RenderOptions {
+            scale: 0.75,
+            ..Default::default()
+        };
+        let _ = render_slide_pixmap(
+            &loaded.resolved.slides[0],
+            &loaded.resolved.canvas,
+            &loaded.resolved.theme,
+            &mut meas,
+            &loaded.assets,
+            &mut cache,
+            None,
+            &ro,
+        )
+        .unwrap();
+        let _ = render_slide_pixmap(
+            &builtins_loaded.resolved.slides[0],
+            &builtins_loaded.resolved.canvas,
+            &builtins_loaded.resolved.theme,
+            &mut meas,
+            &builtins_loaded.assets,
+            &mut cache,
+            None,
+            &ro,
+        )
+        .unwrap();
+        let _ = render_slide_pixmap(
+            &resolved_p.slides[0],
+            &resolved_p.canvas,
+            &resolved_p.theme,
+            &mut meas,
+            &assets,
+            &mut cache,
+            None,
+            &ro,
+        )
+        .unwrap();
 
         // Also validate custom_path validation & rendering with shadow directly.
         let mut custom_box = BoxStyle {
             fill: Some(Fill::from("#2563EB")),
-            stroke: Some(Stroke { color: HexColor::from("#0F172A"), width_pt: 1.5, dashed: true }),
-            shadow: Some(rust_pptx::ir::Shadow { offset_x_pt: 2.0, offset_y_pt: 2.0, blur_pt: 4.0, color: HexColor::from("#00000033") }),
+            stroke: Some(Stroke {
+                color: HexColor::from("#0F172A"),
+                width_pt: 1.5,
+                dashed: true,
+            }),
+            shadow: Some(rust_pptx::ir::Shadow {
+                offset_x_pt: 2.0,
+                offset_y_pt: 2.0,
+                blur_pt: 4.0,
+                color: HexColor::from("#00000033"),
+            }),
             custom_path: Some(CustomPath {
                 subpaths: vec![CustomSubpath {
                     fill: true,
@@ -1260,7 +1614,10 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
         bad_deck.slides[0].nodes[0].style = custom_box;
         assert!(bad_deck.validate().is_ok());
         if let Some(cp) = &mut bad_deck.slides[0].nodes[0].style.custom_path {
-            cp.subpaths[0].ops.push(PathOp::LineTo { x: f32::NAN, y: 0.0 });
+            cp.subpaths[0].ops.push(PathOp::LineTo {
+                x: f32::NAN,
+                y: 0.0,
+            });
         }
         assert!(bad_deck.validate().is_err());
 
@@ -1272,22 +1629,59 @@ fn advanced_ooxml_group_crop_custgeom_smartart_tablestyles_omml() {
             let al = read_pptx_bytes(&ab, Some(&mut meas)).unwrap();
             assert_eq!(al.resolved.slides.len(), 2);
             // Slide 1: rotated+flipped group, asymmetric crop, custGeom wave, styled table
-            assert!(al.resolved.slides[0].nodes.iter().any(|n| n.style.flip_h && (n.style.rotation_deg - (-25.0)).abs() < 1.0));
+            assert!(
+                al.resolved.slides[0]
+                    .nodes
+                    .iter()
+                    .any(|n| n.style.flip_h && (n.style.rotation_deg - (-25.0)).abs() < 1.0)
+            );
             assert!(al.resolved.slides[0].nodes.iter().any(|n| matches!(&n.content, ResolvedContent::Image { crop: Some(c), .. } if c[0] > 0.5 && c[2] < 0.1)));
-            assert!(al.resolved.slides[0].nodes.iter().any(|n| n.style.custom_path.is_some()));
-            assert!(al.resolved.slides[0].nodes.iter().any(|n| match &n.content {
-                ResolvedContent::Table { rows, .. } => {
-                    rows[0][0].fill.is_some()
-                        && rows[1][1].fill != rows[2][1].fill
-                        && rows[0][0].borders.as_ref().and_then(|b| b.bottom.as_ref()).is_some_and(|st| st.width_pt >= 2.5)
-                }
-                _ => false,
-            }));
+            assert!(
+                al.resolved.slides[0]
+                    .nodes
+                    .iter()
+                    .any(|n| n.style.custom_path.is_some())
+            );
+            assert!(
+                al.resolved.slides[0]
+                    .nodes
+                    .iter()
+                    .any(|n| match &n.content {
+                        ResolvedContent::Table { rows, .. } => {
+                            rows[0][0].fill.is_some()
+                                && rows[1][1].fill != rows[2][1].fill
+                                && rows[0][0]
+                                    .borders
+                                    .as_ref()
+                                    .and_then(|b| b.bottom.as_ref())
+                                    .is_some_and(|st| st.width_pt >= 2.5)
+                        }
+                        _ => false,
+                    })
+            );
             // Slide 2: SmartArt drawing1.xml shapes & text extracted!
-            let s2_texts: String = al.inventory.slides[1].shapes.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ");
-            assert!(s2_texts.contains("1. Parse OOXML") && s2_texts.contains("4. Export Clean PPTX"), "missing SmartArt text: {s2_texts}");
+            let s2_texts: String = al.inventory.slides[1]
+                .shapes
+                .iter()
+                .map(|s| s.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert!(
+                s2_texts.contains("1. Parse OOXML") && s2_texts.contains("4. Export Clean PPTX"),
+                "missing SmartArt text: {s2_texts}"
+            );
             for sl in &al.resolved.slides {
-                let _ = render_slide_pixmap(sl, &al.resolved.canvas, &al.resolved.theme, &mut meas, &al.assets, &mut cache, None, &ro).unwrap();
+                let _ = render_slide_pixmap(
+                    sl,
+                    &al.resolved.canvas,
+                    &al.resolved.theme,
+                    &mut meas,
+                    &al.assets,
+                    &mut cache,
+                    None,
+                    &ro,
+                )
+                .unwrap();
             }
         }
     }

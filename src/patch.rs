@@ -630,9 +630,8 @@ pub fn suggest_patches(
                         if slot.style.line_height > 1.2
                             && touched.insert((slide.id.clone(), node.id.clone(), "lh"))
                         {
-                            let next_lh = ((slot.style.line_height * 0.90).max(1.18) * 100.0)
-                                .round()
-                                / 100.0;
+                            let next_lh =
+                                ((slot.style.line_height * 0.90).max(1.18) * 100.0).round() / 100.0;
                             if next_lh + 0.01 < slot.style.line_height {
                                 ops.push(PatchOp::SetLineHeight {
                                     slide_id: slide.id.clone(),
@@ -669,13 +668,18 @@ pub fn suggest_patches(
                         } else {
                             // 3. Check if an unlocked fixed-height ancestor card can expand to relieve overflow.
                             for anc_id in res_node.ancestors.iter().rev() {
-                                if let Some(anc_node) = slide.nodes.iter().find_map(|n| n.find(anc_id))
+                                if let Some(anc_node) =
+                                    slide.nodes.iter().find_map(|n| n.find(anc_id))
                                     && let Some(anc_res) = res_slide.find_node(anc_id)
                                     && !anc_node.constraints.lock_size
                                     && let Dim::Pt(ah) = anc_node.height
                                     && anc_res.rect.bottom() + *overflow_pt + 4.0
                                         <= res_slide.safe_rect.bottom()
-                                    && touched.insert((slide.id.clone(), anc_node.id.clone(), "height"))
+                                    && touched.insert((
+                                        slide.id.clone(),
+                                        anc_node.id.clone(),
+                                        "height",
+                                    ))
                                 {
                                     ops.push(PatchOp::SetHeight {
                                         slide_id: slide.id.clone(),
@@ -983,7 +987,17 @@ fn propose_arrow_crossing_fix(
         let p1 = anchor_point(to_node.rect, ta, conn.to.offset_pt);
         let n0 = side_normal(fa, p0, p1);
         let n1 = side_normal(ta, p1, p0);
-        let segs = route_segments(p0, p1, n0, n1, fa, ta, routing, curve_off, conn.corner_radius_pt);
+        let segs = route_segments(
+            p0,
+            p1,
+            n0,
+            n1,
+            fa,
+            ta,
+            routing,
+            curve_off,
+            conn.corner_radius_pt,
+        );
         let poly = sample_polyline(&segs);
         let crossings = count_connector_crossings(res_slide, rconn, &poly);
         let mut out_pen = 0.0f32;
@@ -998,9 +1012,7 @@ fn propose_arrow_crossing_fix(
         }
         let detour = curve_off.abs() * 0.05;
         let total = crossings as f32 * 100.0 + out_pen + detour;
-        if crossings < current_score
-            && best.map(|(bs, _, _, _, _)| total < bs).unwrap_or(true)
-        {
+        if crossings < current_score && best.map(|(bs, _, _, _, _)| total < bs).unwrap_or(true) {
             best = Some((total, routing, curve_off, fa, ta));
         }
     }
@@ -1058,7 +1070,10 @@ fn count_connector_crossings(
             (node.rect.width - 4.0).max(0.5),
             (node.rect.height - 4.0).max(0.5),
         );
-        if poly.windows(2).any(|s| segment_intersects_rect(s[0], s[1], inset).is_some()) {
+        if poly
+            .windows(2)
+            .any(|s| segment_intersects_rect(s[0], s[1], inset).is_some())
+        {
             count += 1;
         }
     }
@@ -1078,17 +1093,22 @@ fn propose_overlap_fix(
     ) else {
         return;
     };
-    let (Some(ra), Some(rb)) = (res_slide.find_node(&pair[0]), res_slide.find_node(&pair[1])) else {
+    let (Some(ra), Some(rb)) = (res_slide.find_node(&pair[0]), res_slide.find_node(&pair[1]))
+    else {
         return;
     };
 
-    let movable = |n: &Node| matches!(n.placement, Placement::Absolute { .. }) && !n.constraints.lock_position;
+    let movable = |n: &Node| {
+        matches!(n.placement, Placement::Absolute { .. }) && !n.constraints.lock_position
+    };
     let (mover, mover_r, anchor_r) = match (movable(na), movable(nb)) {
         (true, false) => (na, ra, rb),
         (false, true) => (nb, rb, ra),
         (true, true) => {
             // Move whichever sits lower / further right (preserves top/left headers).
-            if rb.rect.y > ra.rect.y || ((rb.rect.y - ra.rect.y).abs() < 1.0 && rb.rect.x >= ra.rect.x) {
+            if rb.rect.y > ra.rect.y
+                || ((rb.rect.y - ra.rect.y).abs() < 1.0 && rb.rect.x >= ra.rect.x)
+            {
                 (nb, rb, ra)
             } else {
                 (na, ra, rb)
@@ -1119,7 +1139,12 @@ fn propose_overlap_fix(
     let safe = res_slide.safe_rect;
     let mut best: Option<(f32, f32, f32, f32)> = None; // (overlap, dist, dx, dy)
     for (dx, dy) in candidates {
-        let moved = Rect::new(mover_r.rect.x + dx, mover_r.rect.y + dy, mover_r.rect.width, mover_r.rect.height);
+        let moved = Rect::new(
+            mover_r.rect.x + dx,
+            mover_r.rect.y + dy,
+            mover_r.rect.width,
+            mover_r.rect.height,
+        );
         if moved.x < safe.x - 0.5
             || moved.y < safe.y - 0.5
             || moved.right() > safe.right() + 0.5

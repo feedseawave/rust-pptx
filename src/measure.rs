@@ -227,7 +227,14 @@ pub trait TextMeasurer {
         context: Option<(&str, &str)>,
     ) -> TextMetrics {
         let joined: String = runs.iter().map(|r| r.text.as_str()).collect();
-        self.measure_text(&joined, base_style, theme, max_width_pt, record_usage, context)
+        self.measure_text(
+            &joined,
+            base_style,
+            theme,
+            max_width_pt,
+            record_usage,
+            context,
+        )
     }
 
     fn resolve_typefaces(&self, style: &TextStyle, theme: &Theme) -> (String, String);
@@ -447,7 +454,8 @@ impl CosmicMeasurer {
             .filter_map(|r| r.size_pt)
             .fold(base_style.size_pt, f32::max);
         let font_size = (base_style.size_pt * scale).max(0.5);
-        let line_height = (max_run_sz * base_style.line_height.max(0.8) * scale).max(font_size * 0.8);
+        let line_height =
+            (max_run_sz * base_style.line_height.max(0.8) * scale).max(font_size * 0.8);
         let mut buffer = Buffer::new_empty(Metrics::new(font_size, line_height));
 
         let wrap = match base_style.wrap {
@@ -476,7 +484,9 @@ impl CosmicMeasurer {
             .family(base_lat_fam)
             .weight(base_weight)
             .style(base_italic)
-            .color(CosmicColor::rgba(base_fg.r, base_fg.g, base_fg.b, base_fg.a));
+            .color(CosmicColor::rgba(
+                base_fg.r, base_fg.g, base_fg.b, base_fg.a,
+            ));
         if base_style.letter_spacing_pt.abs() > 0.01 {
             let em = base_style.letter_spacing_pt / base_style.size_pt.max(1.0);
             default_attrs = default_attrs.letter_spacing(em);
@@ -540,7 +550,10 @@ impl CosmicMeasurer {
                 attrs = attrs.metrics(Metrics::new(s_px, lh_px));
             }
             for (slice, is_ea) in split_script_runs(&run.text) {
-                spans.push((slice, attrs.clone().family(if is_ea { ea_fam } else { lat_fam })));
+                spans.push((
+                    slice,
+                    attrs.clone().family(if is_ea { ea_fam } else { lat_fam }),
+                ));
             }
         }
 
@@ -825,9 +838,7 @@ pub fn measure_bullet_list(
         } else {
             measurer.measure_runs(runs, style, theme, text_max_w, record_usage, context)
         };
-        let h = m
-            .height_pt
-            .max(style.size_pt * style.line_height.max(0.8));
+        let h = m.height_pt.max(style.size_pt * style.line_height.max(0.8));
         item_heights.push(h);
         total_h += h;
         if i + 1 < items.len() {

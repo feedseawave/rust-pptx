@@ -9,9 +9,14 @@ use rust_pptx::export_pptx::{ExportOptions, export_pptx_with_assets};
 use rust_pptx::export_svg::{SvgOptions, export_deck_svgs, write_slide_svg};
 use rust_pptx::ir::{
     DEFAULT_MIN_CAPTION_FONT_PT, DEFAULT_MIN_FONT_PT, Deck, DeckConstraints, DensityPreset,
+    ImageFit,
 };
 use rust_pptx::layout::{LayoutOptions, ResolvedDeck};
 use rust_pptx::measure::{CosmicMeasurer, FontConfig, TextMeasurer};
+use rust_pptx::ooxml_edit::{
+    AutoFixScope, EditOp, EditOptions, PptxEditPlan, ShapeKindFilter, ShapeSelector, edit_pptx,
+    pptx_edit_plan_json_schema,
+};
 use rust_pptx::ooxml_ops::{
     AddSlideSource, CleanOptions, FixOptions, ReplaceSpec, add_slide_pptx, clean_pptx_with_options,
     fix_pptx, pack_pptx, rearrange_pptx, replace_pptx, unpack_pptx, validate_pptx,
@@ -436,6 +441,127 @@ struct ThumbnailArgs {
     quantize_png: bool,
 }
 
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum AutoFixScopeArg {
+    None,
+    Modified,
+    Slide,
+}
+
+impl From<AutoFixScopeArg> for AutoFixScope {
+    fn from(v: AutoFixScopeArg) -> Self {
+        match v {
+            AutoFixScopeArg::None => AutoFixScope::None,
+            AutoFixScopeArg::Modified => AutoFixScope::Modified,
+            AutoFixScopeArg::Slide => AutoFixScope::Slide,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ImageFitArg {
+    Cover,
+    Contain,
+    Stretch,
+}
+
+impl From<ImageFitArg> for ImageFit {
+    fn from(v: ImageFitArg) -> Self {
+        match v {
+            ImageFitArg::Cover => ImageFit::Cover,
+            ImageFitArg::Contain => ImageFit::Contain,
+            ImageFitArg::Stretch => ImageFit::Stretch,
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+struct EditArgs {
+    /// Source `.pptx` presentation to edit surgically.
+    input: PathBuf,
+    /// Path to a `PptxEditPlan` JSON file (`schemas/pptx-edit-plan.schema.json`).
+    #[arg(long)]
+    ops: PathBuf,
+    /// Destination `.pptx` path (atomic write; untouched slides preserved byte-for-byte).
+    #[arg(short, long)]
+    output: PathBuf,
+    /// Override post-edit reflow scope (`none`, `modified`, or `slide`).
+    #[arg(long, value_enum)]
+    auto_fix_scope: Option<AutoFixScopeArg>,
+    /// Optional target DPI cap (e.g. `220`) for replaced/inserted raster images.
+    #[arg(long)]
+    max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) when downsampling opaque images.
+    #[arg(long)]
+    image_quality: Option<u8>,
+    /// Render before/after & side-by-side diff PNGs for modified slides into this directory.
+    #[arg(long)]
+    diff_dir: Option<PathBuf>,
+    /// PNG scale for `--diff-dir` previews (default `1.5`).
+    #[arg(long, default_value_t = 1.5)]
+    diff_scale: f32,
+    /// Write structured `EditReport` JSON to this path (defaults to stdout).
+    #[arg(long)]
+    report: Option<PathBuf>,
+    /// Confine image/SVG asset paths referenced by `replace_image` / `insert_node` inside this root.
+    #[arg(long)]
+    asset_root: Option<PathBuf>,
+    #[arg(long, default_value_t = DEFAULT_MIN_FONT_PT)]
+    min_font_pt: f32,
+    #[arg(long, default_value_t = DEFAULT_MIN_CAPTION_FONT_PT)]
+    min_caption_font_pt: f32,
+    #[arg(long, default_value_t = 6)]
+    max_iters: usize,
+    /// Exit with code 2 if any post-edit critique error (or warning with `--strict`) remains.
+    #[arg(long)]
+    fail_on_critique: bool,
+    #[arg(long)]
+    strict: bool,
+    #[command(flatten)]
+    fonts: FontArgs,
+}
+
+#[derive(Debug, Args)]
+struct ReplaceImageArgs {
+    /// Source `.pptx` presentation.
+    input: PathBuf,
+    /// 0-based slide index containing the picture to replace.
+    #[arg(long)]
+    slide: usize,
+    /// Target picture by OOXML `p:cNvPr/@id`.
+    #[arg(long)]
+    shape_id: Option<u32>,
+    /// Target picture by OOXML `p:cNvPr/@name`.
+    #[arg(long)]
+    shape_name: Option<String>,
+    /// Target picture by placeholder type (e.g. `pic`).
+    #[arg(long)]
+    placeholder: Option<String>,
+    /// 0-based match index when multiple pictures match (default `0`).
+    #[arg(long, default_value_t = 0)]
+    occurrence: usize,
+    /// Replacement image file path (PNG, JPEG, SVG, WebP, GIF).
+    #[arg(long)]
+    image: PathBuf,
+    /// Aspect-ratio fitting mode (`cover`, `contain`, or `stretch`; default `cover`).
+    #[arg(long, value_enum, default_value_t = ImageFitArg::Cover)]
+    fit: ImageFitArg,
+    /// Optional updated alt text (`descr`) on the picture.
+    #[arg(long)]
+    alt: Option<String>,
+    /// Optional target DPI cap (e.g. `220`) to downsample oversized replacement images.
+    #[arg(long)]
+    max_image_dpi: Option<f32>,
+    /// JPEG quality (`1..=100`, default `85`) when downsampling opaque images.
+    #[arg(long, default_value_t = 85)]
+    image_quality: u8,
+    #[arg(long)]
+    asset_root: Option<PathBuf>,
+    /// Destination `.pptx` path.
+    #[arg(short, long)]
+    output: PathBuf,
+}
+
 #[derive(Debug, Args)]
 struct ReplaceArgs {
     input: PathBuf,
@@ -483,6 +609,10 @@ enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
+    /// Surgically edit an existing `.pptx` using a transactional `PptxEditPlan` JSON (charts+xlsx, tables, images, text, bounds, style, insert/delete nodes & slides, notes, scoped reflow).
+    Edit(Box<EditArgs>),
+    /// Replace a `<p:pic>` image in an existing `.pptx` with aspect-ratio-safe `<a:srcRect>` recalculation (supports PNG/JPEG/SVG/WebP/GIF).
+    ReplaceImage(Box<ReplaceImageArgs>),
     /// Replace `{{variables}}` (including split runs) and/or per-shape paragraphs in a `.pptx` (replaces `replace.py`).
     Replace(Box<ReplaceArgs>),
     /// Reorder, duplicate, or omit slides by comma-separated index list (e.g. `0,2,2,1`, replaces `rearrange.py`).
@@ -523,10 +653,7 @@ enum Command {
         image_quality: u8,
     },
     /// Safely unpack a `.pptx`/`.potx` archive with pretty-printed XML (replaces `unpack.py`).
-    Unpack {
-        input: PathBuf,
-        out_dir: PathBuf,
-    },
+    Unpack { input: PathBuf, out_dir: PathBuf },
     /// Safely repack an unpacked PPTX directory into a valid `.pptx` (replaces `pack.py`).
     Pack {
         in_dir: PathBuf,
@@ -598,10 +725,15 @@ fn load_any_input(
             .unwrap_or_else(|| Path::new("."))
             .to_path_buf();
         let extra = resolve_deck_font_dirs(&deck, &base_dir);
-        let mut measurer = CosmicMeasurer::new(font_args.to_config(deck.meta.locale.clone(), extra))?;
+        let mut measurer =
+            CosmicMeasurer::new(font_args.to_config(deck.meta.locale.clone(), extra))?;
         let mut assets = AssetStore::new();
-        let lopts = LayoutOptions { base_dir, asset_root };
-        let res = rust_pptx::layout::layout_deck_with_assets(&deck, &mut measurer, &mut assets, &lopts)?;
+        let lopts = LayoutOptions {
+            base_dir,
+            asset_root,
+        };
+        let res =
+            rust_pptx::layout::layout_deck_with_assets(&deck, &mut measurer, &mut assets, &lopts)?;
         Ok((res, assets, deck.constraints, measurer))
     }
 }
@@ -611,7 +743,13 @@ fn resolve_deck_font_dirs(deck: &Deck, base_dir: &Path) -> Vec<PathBuf> {
         .fonts
         .dirs
         .iter()
-        .map(|d| if d.is_absolute() { d.clone() } else { base_dir.join(d) })
+        .map(|d| {
+            if d.is_absolute() {
+                d.clone()
+            } else {
+                base_dir.join(d)
+            }
+        })
         .filter(|d| d.exists())
         .collect()
 }
@@ -642,6 +780,8 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             format,
             output,
         } => cmd_inspect(input, format, output),
+        Command::Edit(args) => cmd_edit(*args),
+        Command::ReplaceImage(args) => cmd_replace_image(*args),
         Command::Replace(args) => cmd_replace(*args),
         Command::Rearrange {
             input,
@@ -671,7 +811,9 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 (Some(l), None) => AddSlideSource::Layout(l),
                 (None, Some(d)) => AddSlideSource::Duplicate(d),
                 _ => {
-                    return Err("specify either --layout <name|index|path> or --duplicate <idx>".into());
+                    return Err(
+                        "specify either --layout <name|index|path> or --duplicate <idx>".into(),
+                    );
                 }
             };
             add_slide_pptx(&input, &output, source, at)?;
@@ -746,6 +888,7 @@ fn cmd_schema(out_dir: PathBuf) -> Result<ExitCode, Box<dyn std::error::Error>> 
     let ir_path = out_dir.join("layout-ir.schema.json");
     let cr_path = out_dir.join("critique-report.schema.json");
     let fg_path = out_dir.join("figure.schema.json");
+    let ed_path = out_dir.join("pptx-edit-plan.schema.json");
     write_file_atomic(
         &ir_path,
         serde_json::to_string_pretty(&layout_ir_json_schema())?.as_bytes(),
@@ -758,9 +901,14 @@ fn cmd_schema(out_dir: PathBuf) -> Result<ExitCode, Box<dyn std::error::Error>> 
         &fg_path,
         serde_json::to_string_pretty(&figure_json_schema())?.as_bytes(),
     )?;
+    write_file_atomic(
+        &ed_path,
+        serde_json::to_string_pretty(&pptx_edit_plan_json_schema())?.as_bytes(),
+    )?;
     eprintln!("wrote {}", ir_path.display());
     eprintln!("wrote {}", cr_path.display());
     eprintln!("wrote {}", fg_path.display());
+    eprintln!("wrote {}", ed_path.display());
     Ok(ExitCode::SUCCESS)
 }
 
@@ -826,7 +974,10 @@ fn cmd_build(args: BuildArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let extra = resolve_deck_font_dirs(&deck, &base_dir);
     let mut measurer = CosmicMeasurer::new(fonts.to_config(deck.meta.locale.clone(), extra))?;
     let mut assets = AssetStore::new();
-    let layout_opts = LayoutOptions { base_dir, asset_root };
+    let layout_opts = LayoutOptions {
+        base_dir,
+        asset_root,
+    };
 
     let loop_res = run_pipeline_with_assets(
         deck,
@@ -841,7 +992,10 @@ fn cmd_build(args: BuildArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     )?;
 
     if let Some(out_json) = emit_patched {
-        write_file_atomic(&out_json, serde_json::to_string_pretty(&loop_res.deck)?.as_bytes())?;
+        write_file_atomic(
+            &out_json,
+            serde_json::to_string_pretty(&loop_res.deck)?.as_bytes(),
+        )?;
         eprintln!(
             "wrote patched deck ({} ops) -> {}",
             loop_res.applied_patches.len(),
@@ -1190,8 +1344,7 @@ fn cmd_critique(args: CritiqueArgs) -> Result<ExitCode, Box<dyn std::error::Erro
     }
     write_text_out(output.as_ref(), &serde_json::to_string_pretty(&report)?)?;
     if fail_on_critique {
-        let failed =
-            report.summary.error_count > 0 || (strict && report.summary.warning_count > 0);
+        let failed = report.summary.error_count > 0 || (strict && report.summary.warning_count > 0);
         if failed {
             return Ok(ExitCode::from(2));
         }
@@ -1405,6 +1558,125 @@ fn cmd_inspect(
 }
 
 #[inline(never)]
+fn cmd_edit(args: EditArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let t0 = Instant::now();
+    let raw = String::from_utf8(read_file_bounded(&args.ops, MAX_XML_PART_BYTES)?)?;
+    let plan: PptxEditPlan = serde_json::from_str(&raw)?;
+    let base_dir = args
+        .ops
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
+
+    let need_measurer = args.fonts.system_fonts
+        || !args.fonts.font_dirs.is_empty()
+        || args
+            .auto_fix_scope
+            .is_some_and(|s| !matches!(s, AutoFixScopeArg::None))
+        || plan.auto_fix_scope != AutoFixScope::None
+        || args.diff_dir.is_some()
+        || args.fail_on_critique;
+    let mut measurer_opt = if need_measurer {
+        Some(CosmicMeasurer::new(
+            args.fonts.to_config("zh-CN".to_string(), Vec::new()),
+        )?)
+    } else {
+        None
+    };
+
+    let eopts = EditOptions {
+        base_dir,
+        asset_root: args.asset_root,
+        auto_fix_scope_override: args.auto_fix_scope.map(Into::into),
+        max_image_dpi_override: args.max_image_dpi,
+        image_quality_override: args.image_quality,
+        diff_dir: args.diff_dir,
+        diff_scale: args.diff_scale,
+        min_font_pt: args.min_font_pt,
+        min_caption_font_pt: args.min_caption_font_pt,
+        max_fix_iters: args.max_iters,
+    };
+
+    let rep = edit_pptx(
+        &args.input,
+        &args.output,
+        &plan,
+        measurer_opt.as_mut(),
+        &eopts,
+    )?;
+    let json = serde_json::to_string_pretty(&rep)?;
+    write_text_out(args.report.as_ref(), &json)?;
+    eprintln!(
+        "edited {} -> {} (ops={}, charts={}, tables={}, images={}, +shapes={}, -shapes={}, +slides={}, -slides={}, reflow_shapes={}, {} -> {} bytes) in {:.1} ms",
+        args.input.display(),
+        args.output.display(),
+        rep.operations_applied,
+        rep.charts_synced,
+        rep.tables_updated,
+        rep.images_replaced,
+        rep.shapes_inserted,
+        rep.shapes_deleted,
+        rep.slides_inserted,
+        rep.slides_deleted,
+        rep.auto_fix_shapes_adjusted,
+        rep.bytes_before,
+        rep.bytes_after,
+        t0.elapsed().as_secs_f64() * 1000.0
+    );
+
+    if args.fail_on_critique
+        && let Some(ref after) = rep.critique_after
+    {
+        let failed =
+            after.summary.error_count > 0 || (args.strict && after.summary.warning_count > 0);
+        if failed {
+            return Ok(ExitCode::from(2));
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+#[inline(never)]
+fn cmd_replace_image(args: ReplaceImageArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let target = ShapeSelector {
+        slide_index: args.slide,
+        shape_id: args.shape_id,
+        shape_name: args.shape_name,
+        placeholder_type: args.placeholder,
+        kind: Some(ShapeKindFilter::Image),
+        occurrence: args.occurrence,
+        ..Default::default()
+    };
+    let plan = PptxEditPlan {
+        operations: vec![EditOp::ReplaceImage {
+            target,
+            src: args.image.to_string_lossy().into_owned(),
+            fit: Some(args.fit.into()),
+            alt: args.alt,
+            max_image_dpi: args.max_image_dpi,
+            image_quality: Some(args.image_quality),
+        }],
+        ..Default::default()
+    };
+    let eopts = EditOptions {
+        base_dir: PathBuf::from("."),
+        asset_root: args.asset_root,
+        ..Default::default()
+    };
+    let rep = edit_pptx(&args.input, &args.output, &plan, None, &eopts)?;
+    eprintln!(
+        "replaced image in {} -> {} (orphans_removed={}, {} -> {} bytes)",
+        args.input.display(),
+        args.output.display(),
+        rep.orphans_removed,
+        rep.bytes_before,
+        rep.bytes_after
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+#[inline(never)]
 fn cmd_replace(args: ReplaceArgs) -> Result<ExitCode, Box<dyn std::error::Error>> {
     let ReplaceArgs {
         input,
@@ -1599,7 +1871,10 @@ fn run_figure_deck(
     let extra = resolve_deck_font_dirs(&deck, &base_dir);
     let mut measurer = CosmicMeasurer::new(fonts.to_config(deck.meta.locale.clone(), extra))?;
     let mut assets = AssetStore::new();
-    let layout_opts = LayoutOptions { base_dir, asset_root };
+    let layout_opts = LayoutOptions {
+        base_dir,
+        asset_root,
+    };
 
     let loop_res = run_pipeline_with_assets(
         deck,

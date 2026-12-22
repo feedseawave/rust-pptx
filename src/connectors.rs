@@ -87,12 +87,8 @@ pub fn resolve_connectors(
         let Some(to_n) = nodes.iter().find(|n| n.id == conn.to.node) else {
             continue;
         };
-        let (from_side, to_side) = choose_anchors(
-            from_n.rect,
-            to_n.rect,
-            conn.from.anchor,
-            conn.to.anchor,
-        );
+        let (from_side, to_side) =
+            choose_anchors(from_n.rect, to_n.rect, conn.from.anchor, conn.to.anchor);
         let p0 = anchor_point(from_n.rect, from_side, conn.from.offset_pt);
         let p1 = anchor_point(to_n.rect, to_side, conn.to.offset_pt);
         let n0 = side_normal(from_side, p0, p1);
@@ -119,33 +115,48 @@ pub fn resolve_connectors(
         };
         let bounds = polyline_bounds(&polyline, conn.width_pt * 0.5 + arrow_pad * 0.5);
 
-        let color = conn.color.clone().unwrap_or_else(|| theme.text_muted.clone());
-        let label = conn.label.as_deref().filter(|s| !s.trim().is_empty()).map(|txt| {
-            let mut st = TextStyle::merged_over(conn.label_style.as_ref(), &theme.typography.caption);
-            st.align = TextAlign::Center;
-            st.valign = VerticalAlign::Middle;
-            let fg = st
-                .color
-                .clone()
-                .unwrap_or_else(|| theme.text_primary.clone());
-            let m = measurer.measure_text(txt, &st, theme, Some(220.0), true, Some((slide_id, &conn.id)));
-            let pad_x = 5.0f32;
-            let pad_y = 2.5f32;
-            let w = (m.width_pt + pad_x * 2.0).max(16.0);
-            let h = (m.height_pt + pad_y * 2.0).max(12.0);
-            let (pt, normal) = point_and_normal_at_t(&polyline, conn.label_pos.clamp(0.0, 1.0));
-            let cx = pt[0] + normal[0] * conn.label_offset_pt;
-            let cy = pt[1] + normal[1] * conn.label_offset_pt;
-            ResolvedEdgeLabel {
-                text: txt.to_string(),
-                rect: Rect::new(cx - w * 0.5, cy - h * 0.5, w, h),
-                style: st,
-                fg,
-                bg: conn.label_bg.clone(),
-                resolved_latin: m.resolved_latin,
-                resolved_ea: m.resolved_ea,
-            }
-        });
+        let color = conn
+            .color
+            .clone()
+            .unwrap_or_else(|| theme.text_muted.clone());
+        let label = conn
+            .label
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(|txt| {
+                let mut st =
+                    TextStyle::merged_over(conn.label_style.as_ref(), &theme.typography.caption);
+                st.align = TextAlign::Center;
+                st.valign = VerticalAlign::Middle;
+                let fg = st
+                    .color
+                    .clone()
+                    .unwrap_or_else(|| theme.text_primary.clone());
+                let m = measurer.measure_text(
+                    txt,
+                    &st,
+                    theme,
+                    Some(220.0),
+                    true,
+                    Some((slide_id, &conn.id)),
+                );
+                let pad_x = 5.0f32;
+                let pad_y = 2.5f32;
+                let w = (m.width_pt + pad_x * 2.0).max(16.0);
+                let h = (m.height_pt + pad_y * 2.0).max(12.0);
+                let (pt, normal) = point_and_normal_at_t(&polyline, conn.label_pos.clamp(0.0, 1.0));
+                let cx = pt[0] + normal[0] * conn.label_offset_pt;
+                let cy = pt[1] + normal[1] * conn.label_offset_pt;
+                ResolvedEdgeLabel {
+                    text: txt.to_string(),
+                    rect: Rect::new(cx - w * 0.5, cy - h * 0.5, w, h),
+                    style: st,
+                    fg,
+                    bg: conn.label_bg.clone(),
+                    resolved_latin: m.resolved_latin,
+                    resolved_ea: m.resolved_ea,
+                }
+            });
 
         out.push(ResolvedConnector {
             id: conn.id.clone(),
@@ -231,10 +242,22 @@ pub(crate) fn side_normal(side: AnchorSide, from: [f32; 2], toward: [f32; 2]) ->
         AnchorSide::Bottom => [0.0, 1.0],
         AnchorSide::Left => [-1.0, 0.0],
         AnchorSide::Right => [1.0, 0.0],
-        AnchorSide::TopLeft => [-std::f32::consts::FRAC_1_SQRT_2, -std::f32::consts::FRAC_1_SQRT_2],
-        AnchorSide::TopRight => [std::f32::consts::FRAC_1_SQRT_2, -std::f32::consts::FRAC_1_SQRT_2],
-        AnchorSide::BottomLeft => [-std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2],
-        AnchorSide::BottomRight => [std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2],
+        AnchorSide::TopLeft => [
+            -std::f32::consts::FRAC_1_SQRT_2,
+            -std::f32::consts::FRAC_1_SQRT_2,
+        ],
+        AnchorSide::TopRight => [
+            std::f32::consts::FRAC_1_SQRT_2,
+            -std::f32::consts::FRAC_1_SQRT_2,
+        ],
+        AnchorSide::BottomLeft => [
+            -std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        ],
+        AnchorSide::BottomRight => [
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        ],
         AnchorSide::Center | AnchorSide::Auto => {
             let dx = toward[0] - from[0];
             let dy = toward[1] - from[1];
@@ -698,7 +721,12 @@ pub fn build_arrow_graphic(
 }
 
 /// Exact 2D segment-segment intersection test (returns intersection point when strictly crossing).
-pub fn segments_intersect(a0: [f32; 2], a1: [f32; 2], b0: [f32; 2], b1: [f32; 2]) -> Option<[f32; 2]> {
+pub fn segments_intersect(
+    a0: [f32; 2],
+    a1: [f32; 2],
+    b0: [f32; 2],
+    b1: [f32; 2],
+) -> Option<[f32; 2]> {
     let dax = a1[0] - a0[0];
     let day = a1[1] - a0[1];
     let dbx = b1[0] - b0[0];

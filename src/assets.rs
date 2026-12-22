@@ -22,7 +22,9 @@ pub enum AssetError {
     Security(#[from] SecurityError),
     #[error("unsupported image format (expected PNG, JPEG, WebP, GIF, or SVG)")]
     UnsupportedFormat,
-    #[error("image dimensions {width}x{height} exceed safety limits ({MAX_IMAGE_DIM} max side / {MAX_IMAGE_PIXELS} pixels)")]
+    #[error(
+        "image dimensions {width}x{height} exceed safety limits ({MAX_IMAGE_DIM} max side / {MAX_IMAGE_PIXELS} pixels)"
+    )]
     DimensionsTooLarge { width: u32, height: u32 },
     #[error("PNG decode error: {0}")]
     PngDecode(String),
@@ -86,8 +88,8 @@ pub struct AssetData {
 /// Deduplicated asset store indexed by logical key (file path or OPC part path).
 #[derive(Debug, Default, Clone)]
 pub struct AssetStore {
-    by_key: HashMap<String, String>,      // key -> sha256
-    by_hash: HashMap<String, AssetData>,  // sha256 -> data
+    by_key: HashMap<String, String>,     // key -> sha256
+    by_hash: HashMap<String, AssetData>, // sha256 -> data
 }
 
 impl AssetStore {
@@ -95,7 +97,11 @@ impl AssetStore {
         Self::default()
     }
 
-    pub fn insert_bytes(&mut self, key: impl Into<String>, bytes: Vec<u8>) -> Result<&AssetData, AssetError> {
+    pub fn insert_bytes(
+        &mut self,
+        key: impl Into<String>,
+        bytes: Vec<u8>,
+    ) -> Result<&AssetData, AssetError> {
         let key = key.into();
         let data = load_asset_from_bytes(bytes)?;
         let hash = data.sha256_hex.clone();
@@ -104,7 +110,11 @@ impl AssetStore {
         Ok(&self.by_hash[&hash])
     }
 
-    pub fn insert_file(&mut self, key: impl Into<String>, path: &Path) -> Result<&AssetData, AssetError> {
+    pub fn insert_file(
+        &mut self,
+        key: impl Into<String>,
+        path: &Path,
+    ) -> Result<&AssetData, AssetError> {
         let key = key.into();
         if let Some(h) = self.by_key.get(&key)
             && self.by_hash.contains_key(h)
@@ -159,7 +169,12 @@ pub fn detect_format(bytes: &[u8]) -> Option<AssetFormat> {
 
 fn check_dims(width: u32, height: u32) -> Result<(), AssetError> {
     let pixels = (width as u64).saturating_mul(height as u64);
-    if width == 0 || height == 0 || width > MAX_IMAGE_DIM || height > MAX_IMAGE_DIM || pixels > MAX_IMAGE_PIXELS {
+    if width == 0
+        || height == 0
+        || width > MAX_IMAGE_DIM
+        || height > MAX_IMAGE_DIM
+        || pixels > MAX_IMAGE_PIXELS
+    {
         return Err(AssetError::DimensionsTooLarge { width, height });
     }
     Ok(())
@@ -283,7 +298,9 @@ fn decode_png(bytes: &[u8]) -> Result<Pixmap, AssetError> {
             }
         }
         ColorType::Indexed => {
-            return Err(AssetError::PngDecode("unexpected unexpanded indexed PNG".to_string()));
+            return Err(AssetError::PngDecode(
+                "unexpected unexpanded indexed PNG".to_string(),
+            ));
         }
     }
     Ok(pixmap)
@@ -310,7 +327,11 @@ fn decode_jpeg(bytes: &[u8]) -> Result<Pixmap, AssetError> {
         width: w,
         height: h,
     })?;
-    for (px, chunk) in pixmap.pixels_mut().iter_mut().zip(pixels.as_chunks::<4>().0) {
+    for (px, chunk) in pixmap
+        .pixels_mut()
+        .iter_mut()
+        .zip(pixels.as_chunks::<4>().0)
+    {
         *px = premul(chunk[0], chunk[1], chunk[2], chunk[3]);
     }
     Ok(pixmap)
@@ -327,7 +348,10 @@ fn decode_webp(bytes: &[u8]) -> Result<Pixmap, AssetError> {
         .ok_or_else(|| AssetError::WebpDecode("output buffer size overflow".to_string()))?;
     let max_buf = (MAX_IMAGE_PIXELS as usize).saturating_mul(4);
     if buf_len > max_buf {
-        return Err(AssetError::DimensionsTooLarge { width: w, height: h });
+        return Err(AssetError::DimensionsTooLarge {
+            width: w,
+            height: h,
+        });
     }
     let mut buf = vec![0u8; buf_len];
     dec.read_image(&mut buf)
@@ -599,8 +623,12 @@ pub fn prepare_asset_for_rect(
         .max_dpi
         .filter(|d| d.is_finite() && *d >= 36.0)
         .map(|dpi| {
-            let max_w = ((eff_w_pt / 72.0) * dpi).ceil().clamp(16.0, MAX_IMAGE_DIM as f32) as u32;
-            let max_h = ((eff_h_pt / 72.0) * dpi).ceil().clamp(16.0, MAX_IMAGE_DIM as f32) as u32;
+            let max_w = ((eff_w_pt / 72.0) * dpi)
+                .ceil()
+                .clamp(16.0, MAX_IMAGE_DIM as f32) as u32;
+            let max_h = ((eff_h_pt / 72.0) * dpi)
+                .ceil()
+                .clamp(16.0, MAX_IMAGE_DIM as f32) as u32;
             compute_downsampled_dims(asset.width_px, asset.height_px, max_w, max_h)
         });
     let will_shrink = target_dims
@@ -740,7 +768,11 @@ fn parse_svg_dimensions(_bytes: &[u8]) -> Result<(u32, u32), AssetError> {
 }
 
 #[cfg(feature = "svg")]
-pub fn rasterize_svg_pixmap(bytes: &[u8], target_w: u32, target_h: u32) -> Result<Pixmap, AssetError> {
+pub fn rasterize_svg_pixmap(
+    bytes: &[u8],
+    target_w: u32,
+    target_h: u32,
+) -> Result<Pixmap, AssetError> {
     let tree = parse_svg_tree(bytes)?;
     let sz = tree.size();
     let w = target_w.clamp(1, MAX_IMAGE_DIM);
@@ -758,12 +790,20 @@ pub fn rasterize_svg_pixmap(bytes: &[u8], target_w: u32, target_h: u32) -> Resul
 }
 
 #[cfg(not(feature = "svg"))]
-pub fn rasterize_svg_pixmap(_bytes: &[u8], _target_w: u32, _target_h: u32) -> Result<Pixmap, AssetError> {
+pub fn rasterize_svg_pixmap(
+    _bytes: &[u8],
+    _target_w: u32,
+    _target_h: u32,
+) -> Result<Pixmap, AssetError> {
     Err(AssetError::SvgDisabled)
 }
 
 /// Rasterize an SVG into crisp PNG bytes (used as universal fallback inside PPTX `<p:pic>`).
-pub fn rasterize_svg_png(bytes: &[u8], target_w: u32, target_h: u32) -> Result<Vec<u8>, AssetError> {
+pub fn rasterize_svg_png(
+    bytes: &[u8],
+    target_w: u32,
+    target_h: u32,
+) -> Result<Vec<u8>, AssetError> {
     let pm = rasterize_svg_pixmap(bytes, target_w, target_h)?;
     encode_pixmap_png(&pm, false)
 }
@@ -825,7 +865,10 @@ pub fn encode_pixmap_png(pixmap: &Pixmap, fast: bool) -> Result<Vec<u8>, AssetEr
 /// entries (`2..=256`). Uses exact lossless indexing when the image has `<= max_colors` unique RGB
 /// colors, and a fast 5-bit `range * sqrt(count)` median-cut quantizer (preserving small crisp text
 /// and accent hues) otherwise. Images containing transparent pixels fall back to balanced RGBA PNG.
-pub fn encode_pixmap_png_quantized(pixmap: &Pixmap, max_colors: usize) -> Result<Vec<u8>, AssetError> {
+pub fn encode_pixmap_png_quantized(
+    pixmap: &Pixmap,
+    max_colors: usize,
+) -> Result<Vec<u8>, AssetError> {
     let w = pixmap.width();
     let h = pixmap.height();
     let pixels = pixmap.pixels();
@@ -921,7 +964,12 @@ pub fn encode_pixmap_png_quantized(pixmap: &Pixmap, max_colors: usize) -> Result
             } else {
                 span * (count as f64).sqrt()
             };
-            BoxBucket { bins, count, axis, priority }
+            BoxBucket {
+                bins,
+                count,
+                axis,
+                priority,
+            }
         };
 
         let mut buckets = Vec::with_capacity(limit);

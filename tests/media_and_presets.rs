@@ -49,7 +49,13 @@ fn make_webp_bytes(w: u32, h: u32, with_alpha: bool) -> Vec<u8> {
                 let r = ((x * 255) / w.max(1)) as u8;
                 let g = ((y * 255) / h.max(1)) as u8;
                 let b = 180u8;
-                let a = if x < w / 3 { 0 } else if x < (2 * w) / 3 { 128 } else { 255 };
+                let a = if x < w / 3 {
+                    0
+                } else if x < (2 * w) / 3 {
+                    128
+                } else {
+                    255
+                };
                 rgba.extend_from_slice(&[r, g, b, a]);
             }
         }
@@ -72,9 +78,9 @@ fn make_webp_bytes(w: u32, h: u32, with_alpha: bool) -> Vec<u8> {
 fn make_gif_bytes(w: u16, h: u16) -> Vec<u8> {
     let palette = [
         255u8, 255, 255, // 0: white
-        29, 78, 216,     // 1: blue
-        220, 38, 38,     // 2: red
-        5, 150, 105,     // 3: green
+        29, 78, 216, // 1: blue
+        220, 38, 38, // 2: red
+        5, 150, 105, // 3: green
     ];
     let mut out = Vec::new();
     {
@@ -196,7 +202,10 @@ fn webp_and_gif_end_to_end_four_formats_and_malformed_guards() {
     let asset_alpha = load_asset_from_bytes(webp_rgba.clone()).unwrap();
     assert_eq!((asset_alpha.width_px, asset_alpha.height_px), (120, 120));
     let pm_alpha = decode_to_pixmap(&asset_alpha, 120, 120).unwrap();
-    assert!(pm_alpha.pixels()[0].alpha() == 0, "left third should stay transparent");
+    assert!(
+        pm_alpha.pixels()[0].alpha() == 0,
+        "left third should stay transparent"
+    );
     assert!(
         pm_alpha.pixels()[119].alpha() == 255,
         "right third should stay opaque"
@@ -372,7 +381,11 @@ fn max_image_dpi_downsamples_large_photo_across_pptx_pdf_svg_and_clean() {
         clean_rep.bytes_after
     );
     let val_clean = validate_pptx_bytes(&cleaned_bytes).unwrap();
-    assert!(val_clean.valid, "cleaned downsampled PPTX invalid: {:?}", val_clean.errors);
+    assert!(
+        val_clean.valid,
+        "cleaned downsampled PPTX invalid: {:?}",
+        val_clean.errors
+    );
     let reloaded = read_pptx_bytes(&cleaned_bytes, Some(&mut meas)).unwrap();
     assert_eq!(reloaded.resolved.slides.len(), 1);
 
@@ -526,7 +539,11 @@ fn density_presets_json_cli_and_mcp_e2e() {
         }]
     });
     let deck_path = td.join("dense.json");
-    fs::write(&deck_path, serde_json::to_string_pretty(&deck_json).unwrap()).unwrap();
+    fs::write(
+        &deck_path,
+        serde_json::to_string_pretty(&deck_json).unwrap(),
+    )
+    .unwrap();
 
     let pptx_out = td.join("dense.pptx");
     let mut cmd = Command::new(&bin);
@@ -546,7 +563,10 @@ fn density_presets_json_cli_and_mcp_e2e() {
         "--validate-pptx",
     ]);
     let status = cmd.status().unwrap();
-    assert!(status.success(), "CLI build with executive-dense + WebP + max-image-dpi failed");
+    assert!(
+        status.success(),
+        "CLI build with executive-dense + WebP + max-image-dpi failed"
+    );
 
     let cleaned_out = td.join("cleaned.pptx");
     let clean_status = Command::new(&bin)
@@ -587,7 +607,10 @@ fn density_presets_json_cli_and_mcp_e2e() {
         }
     });
     let resp = handle_json_line_with_config(&req.to_string(), &cfg).unwrap();
-    assert_eq!(resp["result"]["isError"], false, "MCP build_deck failed: {resp}");
+    assert_eq!(
+        resp["result"]["isError"], false,
+        "MCP build_deck failed: {resp}"
+    );
     assert!(mcp_pptx.exists());
 
     let _ = fs::remove_dir_all(&td);

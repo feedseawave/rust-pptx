@@ -15,6 +15,9 @@ use crate::export_svg::{SvgOptions, export_deck_svgs, write_slide_svg};
 use crate::ir::{Deck, DeckConstraints};
 use crate::layout::{LayoutOptions, layout_deck_with_assets};
 use crate::measure::{CosmicMeasurer, FontConfig};
+use crate::ooxml_edit::{
+    AutoFixScope, EditOptions, PptxEditPlan, edit_pptx, pptx_edit_plan_json_schema,
+};
 use crate::ooxml_ops::{FixOptions, ReplaceSpec, fix_pptx, replace_pptx, validate_pptx};
 use crate::ooxml_read::{format_inventory_markdown, read_pptx};
 use crate::pipeline::{LoopOptions, run_pipeline_with_assets};
@@ -157,8 +160,11 @@ pub fn serve_reader_writer_with_config<R: BufRead, W: Write>(
 }
 
 fn write_jsonrpc_line<W: Write>(writer: &mut W, resp: &Value) -> io::Result<()> {
-    let encoded = serde_json::to_string(resp)
-        .unwrap_or_else(|e| format!("{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32603,\"message\":{e:?}}}}}"));
+    let encoded = serde_json::to_string(resp).unwrap_or_else(|e| {
+        format!(
+            "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32603,\"message\":{e:?}}}}}"
+        )
+    });
     writer.write_all(encoded.as_bytes())?;
     writer.write_all(b"\n")?;
     writer.flush()
@@ -176,7 +182,11 @@ pub fn handle_json_line_with_config(line: &str, config: &McpConfig) -> Option<Va
     let req: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(e) => {
-            return Some(jsonrpc_error(Value::Null, -32700, format!("parse error: {e}")));
+            return Some(jsonrpc_error(
+                Value::Null,
+                -32700,
+                format!("parse error: {e}"),
+            ));
         }
     };
     let id = req.get("id").cloned();
@@ -211,7 +221,10 @@ pub fn handle_json_line_with_config(line: &str, config: &McpConfig) -> Option<Va
                     "invalid params: missing tool name".into(),
                 ));
             };
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             let tool_res = match dispatch_tool(name, args, config) {
                 Ok(text) => json!({
                     "content": [{ "type": "text", "text": text }],
@@ -344,6 +357,23 @@ fn tool_definitions() -> Value {
     });
     merge_obj(&mut val_props, &font_props);
 
+    let mut edit_props = json!({
+        "input_path": { "type": "string", "description": "Source .pptx presentation path." },
+        "output_path": { "type": "string", "description": "Destination .pptx path (written atomically; untouched slides/animations preserved byte-for-byte)." },
+        "plan": { "type": "object", "description": "Inline PptxEditPlan JSON object (call get_schemas with which='pptx-edit-plan' for full schema; mutually exclusive with ops_path)." },
+        "ops_path": { "type": "string", "description": "Path to a PptxEditPlan JSON file (mutually exclusive with plan)." },
+        "auto_fix_scope": { "type": "string", "enum": ["none", "modified", "slide"], "description": "Optional scoped post-edit reflow overriding plan.auto_fix_scope." },
+        "max_image_dpi": { "type": "number", "description": "Optional target DPI cap (e.g. 220) for replaced/inserted raster images." },
+        "image_quality": { "type": "integer", "description": "JPEG quality (1..=100, default 85) when downsampling opaque images." },
+        "diff_dir": { "type": "string", "description": "Optional output directory for before/after and side-by-side diff PNGs of modified slides." },
+        "diff_scale": { "type": "number", "description": "PNG render scale for diff_dir previews (default 1.5)." },
+        "asset_root": { "type": "string", "description": "Optional root confining referenced image/SVG asset paths." },
+        "min_font_pt": { "type": "number", "description": "Minimum body font size for scoped reflow/critique (default 12.0)." },
+        "min_caption_font_pt": { "type": "number", "description": "Minimum caption font size for scoped reflow/critique (default 10.0)." },
+        "max_iters": { "type": "integer", "description": "Maximum scoped reflow iterations (default 6)." }
+    });
+    merge_obj(&mut edit_props, &font_props);
+
     let mut template_build_props = json!({
         "template": {
             "type": "string",
@@ -369,11 +399,11 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "get_schemas",
-            "description": "Return Draft 2020-12 JSON Schemas for Layout IR, Figure IR, and/or CritiqueReport.",
+            "description": "Return Draft 2020-12 JSON Schemas for Layout IR, Figure IR, CritiqueReport, and/or PptxEditPlan.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "which": { "type": "string", "enum": ["layout-ir", "figure", "critique-report", "both", "all"] }
+                    "which": { "type": "string", "enum": ["layout-ir", "figure", "critique-report", "pptx-edit-plan", "both", "all"] }
                 }
             }
         },
@@ -428,6 +458,11 @@ fn tool_definitions() -> Value {
                     "format": { "type": "string", "enum": ["json", "markdown"] }
                 }
             }
+        },
+        {
+            "name": "edit_pptx",
+            "description": "Surgically and transactionally edit an existing .pptx (dual-synced charts+xlsx, tables with merge repair, aspect-safe image replacement, text/bounds/style, insert IR nodes/slides inheriting theme, timing-safe delete, notes, scoped auto-fix, before/after diff PNGs) while preserving untouched slides and animations byte-for-byte.",
+            "inputSchema": { "type": "object", "required": ["input_path", "output_path"], "properties": edit_props }
         },
         {
             "name": "replace_pptx",
@@ -565,7 +600,9 @@ fn load_deck_arg(
             let deck =
                 Deck::from_json_deck_or_figure(&text).map_err(|e| format!("invalid deck: {e}"))?;
             deck.validate().map_err(|e| e.to_string())?;
-            let base = root.map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+            let base = root
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| PathBuf::from("."));
             Ok((deck, base))
         }
         (None, Some(p)) => {
@@ -601,32 +638,35 @@ fn default_true_mcp() -> bool {
     true
 }
 
-fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, String> {
+type ToolResult<T = String> = Result<T, Box<dyn std::error::Error>>;
+
+fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> ToolResult {
     let root = config.workspace_root.as_deref();
     match name {
         "get_schemas" => {
             let which = args.get("which").and_then(Value::as_str).unwrap_or("both");
             let val = match which {
-                "layout-ir" => serde_json::to_value(layout_ir_json_schema()),
-                "figure" => serde_json::to_value(figure_json_schema()),
-                "critique-report" => serde_json::to_value(critique_json_schema()),
-                "both" => Ok(json!({
+                "layout-ir" => serde_json::to_value(layout_ir_json_schema())?,
+                "figure" => serde_json::to_value(figure_json_schema())?,
+                "critique-report" => serde_json::to_value(critique_json_schema())?,
+                "pptx-edit-plan" => serde_json::to_value(pptx_edit_plan_json_schema())?,
+                "both" => json!({
                     "layout_ir": layout_ir_json_schema(),
                     "critique_report": critique_json_schema(),
-                })),
-                "all" => Ok(json!({
+                }),
+                "all" => json!({
                     "layout_ir": layout_ir_json_schema(),
                     "figure": figure_json_schema(),
                     "critique_report": critique_json_schema(),
-                })),
-                other => return Err(format!("unknown schema '{other}'")),
-            }
-            .map_err(|e| e.to_string())?;
-            serde_json::to_string(&val).map_err(|e| e.to_string())
+                    "pptx_edit_plan": pptx_edit_plan_json_schema(),
+                }),
+                other => return Err(format!("unknown schema '{other}'").into()),
+            };
+            Ok(serde_json::to_string(&val)?)
         }
         "list_templates" => {
             let list = crate::templates::list_templates();
-            serde_json::to_string(&json!({ "templates": list })).map_err(|e| e.to_string())
+            Ok(serde_json::to_string(&json!({ "templates": list }))?)
         }
         "build_from_template" => {
             #[derive(Deserialize)]
@@ -657,10 +697,9 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            let deck = crate::templates::build_template(&a.template, &a.params)
-                .map_err(|e| e.to_string())?;
-            let deck_val = serde_json::to_value(&deck).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
+            let deck = crate::templates::build_template(&a.template, &a.params)?;
+            let deck_val = serde_json::to_value(&deck)?;
             let mut forwarded = json!({
                 "figure": deck_val,
                 "svg_path": a.svg_path,
@@ -715,7 +754,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
             let svg_path = confine_opt(a.svg_path, root)?;
             let png_path = confine_opt(a.png_path, root)?;
             let pdf_path = confine_opt(a.pdf_path, root)?;
@@ -723,7 +762,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
             let asset_root = effective_asset_root(a.asset_root, root)?;
             let (deck, base_dir) = load_deck_arg(a.figure, a.input_path.as_deref(), root)?;
             let fcfg = build_font_config(config, &a.fonts, Some(deck.meta.locale.clone()))?;
-            let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
+            let mut meas = CosmicMeasurer::new(fcfg)?;
             let mut assets = AssetStore::new();
             let lopts = LayoutOptions {
                 base_dir,
@@ -734,13 +773,12 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 max_iters: a.max_iters.unwrap_or(6),
                 stop_on_zero_errors: false,
             };
-            let res = run_pipeline_with_assets(deck, &mut meas, &mut assets, &lopts, &loop_opts)
-                .map_err(|e| e.to_string())?;
+            let res = run_pipeline_with_assets(deck, &mut meas, &mut assets, &lopts, &loop_opts)?;
             let slide = res
                 .resolved
                 .slides
                 .first()
-                .ok_or_else(|| "figure produced 0 artboards".to_string())?;
+                .ok_or("figure produced 0 artboards")?;
 
             let mut svg_out = None;
             if let Some(sp) = svg_path {
@@ -757,8 +795,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         max_image_dpi: a.max_image_dpi,
                         image_quality: a.image_quality.unwrap_or(85),
                     },
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 svg_out = Some(sp.display().to_string());
             }
 
@@ -786,15 +823,13 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         fast_png: !a.balanced_png,
                         quantize_png: a.quantize_png,
                     },
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 let bytes = if a.quantize_png {
                     encode_pixmap_png_quantized(&pm, 256)
                 } else {
                     encode_pixmap_png(&pm, !a.balanced_png)
-                }
-                .map_err(|e| e.to_string())?;
-                write_file_atomic(&pp, &bytes).map_err(|e| e.to_string())?;
+                }?;
+                write_file_atomic(&pp, &bytes)?;
                 png_out = Some(pp.display().to_string());
             }
 
@@ -825,12 +860,11 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         image_quality: a.image_quality.unwrap_or(85),
                         ..Default::default()
                     },
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 export_rep = Some(rep);
             }
 
-            serde_json::to_string(&json!({
+            Ok(serde_json::to_string(&json!({
                 "canvas_pt": [res.resolved.canvas.width_pt, res.resolved.canvas.height_pt],
                 "iterations": res.iterations,
                 "applied_patches": res.applied_patches,
@@ -839,8 +873,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 "png": png_out,
                 "pdf": pdf_out,
                 "pptx": export_rep,
-            }))
-            .map_err(|e| e.to_string())
+            }))?)
         }
         "critique_figure" => {
             #[derive(Deserialize)]
@@ -851,20 +884,19 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
             let asset_root = effective_asset_root(a.asset_root, root)?;
             let (deck, base_dir) = load_deck_arg(a.figure, a.input_path.as_deref(), root)?;
             let fcfg = build_font_config(config, &a.fonts, Some(deck.meta.locale.clone()))?;
-            let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
+            let mut meas = CosmicMeasurer::new(fcfg)?;
             let mut assets = AssetStore::new();
             let lopts = LayoutOptions {
                 base_dir,
                 asset_root,
             };
-            let resolved = layout_deck_with_assets(&deck, &mut meas, &mut assets, &lopts)
-                .map_err(|e| e.to_string())?;
+            let resolved = layout_deck_with_assets(&deck, &mut meas, &mut assets, &lopts)?;
             let rep = crate::critique::critique_deck(&deck, &resolved);
-            serde_json::to_string(&rep).map_err(|e| e.to_string())
+            Ok(serde_json::to_string(&rep)?)
         }
         "build_deck" => {
             #[derive(Deserialize)]
@@ -902,7 +934,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
             let png_dir = confine_opt(a.png_dir, root)?;
             let svg_dir = confine_opt(a.svg_dir, root)?;
             let pdf_path = confine_opt(a.pdf_path, root)?;
@@ -912,7 +944,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
             let asset_root = effective_asset_root(a.asset_root, root)?;
             let (deck, base_dir) = load_deck_arg(a.deck, a.input_path.as_deref(), root)?;
             let fcfg = build_font_config(config, &a.fonts, Some(deck.meta.locale.clone()))?;
-            let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
+            let mut meas = CosmicMeasurer::new(fcfg)?;
             let mut assets = AssetStore::new();
             let lopts = LayoutOptions {
                 base_dir,
@@ -923,8 +955,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 max_iters: a.max_iters.unwrap_or(6),
                 stop_on_zero_errors: false,
             };
-            let res = run_pipeline_with_assets(deck, &mut meas, &mut assets, &lopts, &loop_opts)
-                .map_err(|e| e.to_string())?;
+            let res = run_pipeline_with_assets(deck, &mut meas, &mut assets, &lopts, &loop_opts)?;
 
             let mut png_paths = Vec::new();
             if let Some(dir) = png_dir {
@@ -940,8 +971,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         quantize_png: a.quantize_png,
                         ..Default::default()
                     },
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 png_paths = paths.into_iter().map(|p| p.display().to_string()).collect();
             }
             let mut thumb_out = None;
@@ -955,9 +985,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         quantize_png: a.quantize_png,
                         ..Default::default()
                     },
-                )
-                .map_err(|e| e.to_string())?;
-                write_file_atomic(&tp, &bytes).map_err(|e| e.to_string())?;
+                )?;
+                write_file_atomic(&tp, &bytes)?;
                 thumb_out = Some(tp.display().to_string());
             }
             let mut export_rep = None;
@@ -974,10 +1003,9 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 if let Some(lp) = a.layout_part {
                     eopts.default_layout_part = lp;
                 }
-                let rep = export_pptx_with_assets(&res.resolved, &assets, &pp, &eopts)
-                    .map_err(|e| e.to_string())?;
+                let rep = export_pptx_with_assets(&res.resolved, &assets, &pp, &eopts)?;
                 if a.validate_pptx {
-                    val_rep = Some(validate_pptx(&pp).map_err(|e| e.to_string())?);
+                    val_rep = Some(validate_pptx(&pp)?);
                 }
                 export_rep = Some(rep);
             }
@@ -994,8 +1022,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         max_image_dpi: a.max_image_dpi,
                         image_quality: a.image_quality.unwrap_or(85),
                     },
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 svg_paths = paths.into_iter().map(|p| p.display().to_string()).collect();
             }
             let mut pdf_out = None;
@@ -1010,7 +1037,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     a.image_quality.unwrap_or(85),
                 )?);
             }
-            serde_json::to_string(&json!({
+            Ok(serde_json::to_string(&json!({
                 "iterations": res.iterations,
                 "applied_patches": res.applied_patches,
                 "report": res.report,
@@ -1020,8 +1047,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 "thumbnail": thumb_out,
                 "export": export_rep,
                 "validation": val_rep,
-            }))
-            .map_err(|e| e.to_string())
+            }))?)
         }
         "critique_deck" => {
             #[derive(Deserialize)]
@@ -1032,7 +1058,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
             let asset_root = effective_asset_root(a.asset_root, root)?;
             if let Some(p) = a.input_path.as_deref()
                 && a.deck.is_none()
@@ -1040,27 +1066,26 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
             {
                 let cp = confine_path(p, root)?;
                 let fcfg = build_font_config(config, &a.fonts, None)?;
-                let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
-                let loaded = read_pptx(&cp, Some(&mut meas)).map_err(|e| e.to_string())?;
+                let mut meas = CosmicMeasurer::new(fcfg)?;
+                let loaded = read_pptx(&cp, Some(&mut meas))?;
                 let c = DeckConstraints {
                     check_safe_margin: false,
                     ..Default::default()
                 };
                 let rep = critique_resolved(&c, &loaded.resolved);
-                return serde_json::to_string(&rep).map_err(|e| e.to_string());
+                return Ok(serde_json::to_string(&rep)?);
             }
             let (deck, base_dir) = load_deck_arg(a.deck, a.input_path.as_deref(), root)?;
             let fcfg = build_font_config(config, &a.fonts, Some(deck.meta.locale.clone()))?;
-            let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
+            let mut meas = CosmicMeasurer::new(fcfg)?;
             let mut assets = AssetStore::new();
             let lopts = LayoutOptions {
                 base_dir,
                 asset_root,
             };
-            let resolved = layout_deck_with_assets(&deck, &mut meas, &mut assets, &lopts)
-                .map_err(|e| e.to_string())?;
+            let resolved = layout_deck_with_assets(&deck, &mut meas, &mut assets, &lopts)?;
             let rep = crate::critique::critique_deck(&deck, &resolved);
-            serde_json::to_string(&rep).map_err(|e| e.to_string())
+            Ok(serde_json::to_string(&rep)?)
         }
         "fix_pptx" => {
             #[derive(Deserialize)]
@@ -1075,11 +1100,11 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
             let in_p = confine_path(&a.input_path, root)?;
             let out_p = confine_path(&a.output_path, root)?;
             let fcfg = build_font_config(config, &a.fonts, None)?;
-            let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
+            let mut meas = CosmicMeasurer::new(fcfg)?;
             let mut fopts = FixOptions {
                 max_iters: a.max_iters.unwrap_or(6),
                 normalize_line_spacing: !a.keep_spc_pct,
@@ -1091,8 +1116,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
             if let Some(m) = a.min_caption_font_pt {
                 fopts.min_caption_font_pt = m;
             }
-            let rep = fix_pptx(&in_p, &out_p, &mut meas, &fopts).map_err(|e| e.to_string())?;
-            serde_json::to_string(&rep).map_err(|e| e.to_string())
+            let rep = fix_pptx(&in_p, &out_p, &mut meas, &fopts)?;
+            Ok(serde_json::to_string(&rep)?)
         }
         "render_pptx" => {
             #[derive(Deserialize)]
@@ -1118,7 +1143,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
             if a.png_dir.is_none()
                 && a.svg_dir.is_none()
                 && a.pdf_path.is_none()
@@ -1136,8 +1161,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
             let thumbnail_path = confine_opt(a.thumbnail_path, root)?;
             let (resolved, assets, constraints, mut meas) = if is_pptx_path(&in_p) {
                 let fcfg = build_font_config(config, &a.fonts, None)?;
-                let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
-                let loaded = read_pptx(&in_p, Some(&mut meas)).map_err(|e| e.to_string())?;
+                let mut meas = CosmicMeasurer::new(fcfg)?;
+                let loaded = read_pptx(&in_p, Some(&mut meas))?;
                 let c = DeckConstraints {
                     check_safe_margin: false,
                     ..Default::default()
@@ -1146,7 +1171,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
             } else {
                 let (deck, base_dir) = load_deck_arg(None, Some(&in_p), root)?;
                 let fcfg = build_font_config(config, &a.fonts, Some(deck.meta.locale.clone()))?;
-                let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
+                let mut meas = CosmicMeasurer::new(fcfg)?;
                 let mut assets = AssetStore::new();
                 let res = layout_deck_with_assets(
                     &deck,
@@ -1156,8 +1181,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         base_dir,
                         asset_root: root.map(Path::to_path_buf),
                     },
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 (res, assets, deck.constraints, meas)
             };
             let report = a
@@ -1178,8 +1202,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         fast_png: !a.balanced_png,
                         quantize_png: a.quantize_png,
                     },
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 png_paths = paths.into_iter().map(|p| p.display().to_string()).collect();
             }
             let mut thumb_out = None;
@@ -1193,9 +1216,8 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         quantize_png: a.quantize_png,
                         ..Default::default()
                     },
-                )
-                .map_err(|e| e.to_string())?;
-                write_file_atomic(&tp, &bytes).map_err(|e| e.to_string())?;
+                )?;
+                write_file_atomic(&tp, &bytes)?;
                 thumb_out = Some(tp.display().to_string());
             }
             let mut svg_paths = Vec::new();
@@ -1211,8 +1233,7 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                         max_image_dpi: a.max_image_dpi,
                         image_quality: a.image_quality.unwrap_or(85),
                     },
-                )
-                .map_err(|e| e.to_string())?;
+                )?;
                 svg_paths = paths.into_iter().map(|p| p.display().to_string()).collect();
             }
             let mut pdf_out = None;
@@ -1227,26 +1248,25 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                     a.image_quality.unwrap_or(85),
                 )?);
             }
-            serde_json::to_string(&json!({
+            Ok(serde_json::to_string(&json!({
                 "png_paths": png_paths,
                 "svg_paths": svg_paths,
                 "pdf": pdf_out,
                 "thumbnail": thumb_out,
-            }))
-            .map_err(|e| e.to_string())
+            }))?)
         }
         "inspect_pptx" => {
             let path = args
                 .get("input_path")
                 .and_then(Value::as_str)
-                .ok_or_else(|| "missing 'input_path'".to_string())?;
+                .ok_or("missing 'input_path'")?;
             let cp = confine_path(Path::new(path), root)?;
             let fmt = args.get("format").and_then(Value::as_str).unwrap_or("json");
-            let loaded = read_pptx(&cp, None).map_err(|e| e.to_string())?;
+            let loaded = read_pptx(&cp, None)?;
             if fmt == "markdown" {
                 Ok(format_inventory_markdown(&loaded.inventory))
             } else {
-                serde_json::to_string(&loaded.inventory).map_err(|e| e.to_string())
+                Ok(serde_json::to_string(&loaded.inventory)?)
             }
         }
         "replace_pptx" => {
@@ -1263,25 +1283,23 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
             let in_p = confine_path(&a.input_path, root)?;
             let out_p = confine_path(&a.output_path, root)?;
             let spec = ReplaceSpec {
                 variables: a.variables,
                 shapes: a.shapes,
             };
-            let rep = replace_pptx(&in_p, &out_p, &spec).map_err(|e| e.to_string())?;
+            let rep = replace_pptx(&in_p, &out_p, &spec)?;
             let mut fix_rep = None;
             if a.auto_fix {
                 let fcfg = build_font_config(config, &a.fonts, None)?;
-                let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
-                fix_rep = Some(
-                    fix_pptx(&out_p, &out_p, &mut meas, &FixOptions::default())
-                        .map_err(|e| e.to_string())?,
-                );
+                let mut meas = CosmicMeasurer::new(fcfg)?;
+                fix_rep = Some(fix_pptx(&out_p, &out_p, &mut meas, &FixOptions::default())?);
             }
-            serde_json::to_string(&json!({ "replace": rep, "fix": fix_rep }))
-                .map_err(|e| e.to_string())
+            Ok(serde_json::to_string(
+                &json!({ "replace": rep, "fix": fix_rep }),
+            )?)
         }
         "validate_pptx" => {
             #[derive(Deserialize)]
@@ -1292,24 +1310,96 @@ fn dispatch_tool(name: &str, args: Value, config: &McpConfig) -> Result<String, 
                 #[serde(flatten)]
                 fonts: FontOverrides,
             }
-            let a: Args = serde_json::from_value(args).map_err(|e| e.to_string())?;
+            let a: Args = serde_json::from_value(args)?;
             let in_p = confine_path(&a.input_path, root)?;
-            let val = validate_pptx(&in_p).map_err(|e| e.to_string())?;
+            let val = validate_pptx(&in_p)?;
             let mut crep = None;
             if a.critique {
                 let fcfg = build_font_config(config, &a.fonts, None)?;
-                let mut meas = CosmicMeasurer::new(fcfg).map_err(|e| e.to_string())?;
-                let loaded = read_pptx(&in_p, Some(&mut meas)).map_err(|e| e.to_string())?;
+                let mut meas = CosmicMeasurer::new(fcfg)?;
+                let loaded = read_pptx(&in_p, Some(&mut meas))?;
                 let c = DeckConstraints {
                     check_safe_margin: false,
                     ..Default::default()
                 };
                 crep = Some(critique_resolved(&c, &loaded.resolved));
             }
-            serde_json::to_string(&json!({ "validation": val, "critique": crep }))
-                .map_err(|e| e.to_string())
+            Ok(serde_json::to_string(
+                &json!({ "validation": val, "critique": crep }),
+            )?)
         }
-        other => Err(format!("unknown tool '{other}'")),
+        "edit_pptx" => {
+            #[derive(Deserialize)]
+            struct Args {
+                input_path: PathBuf,
+                output_path: PathBuf,
+                plan: Option<Value>,
+                ops_path: Option<PathBuf>,
+                auto_fix_scope: Option<AutoFixScope>,
+                max_image_dpi: Option<f32>,
+                image_quality: Option<u8>,
+                diff_dir: Option<PathBuf>,
+                diff_scale: Option<f32>,
+                asset_root: Option<PathBuf>,
+                min_font_pt: Option<f32>,
+                min_caption_font_pt: Option<f32>,
+                max_iters: Option<usize>,
+                #[serde(flatten)]
+                fonts: FontOverrides,
+            }
+            let a: Args = serde_json::from_value(args)?;
+            let inp = confine_path(&a.input_path, root)?;
+            let outp = confine_path(&a.output_path, root)?;
+            let diff_dir = confine_opt(a.diff_dir, root)?;
+            let asset_root = effective_asset_root(a.asset_root, root)?;
+            let (plan, base_dir): (PptxEditPlan, PathBuf) = match (a.plan, a.ops_path) {
+                (Some(v), None) => {
+                    let p: PptxEditPlan =
+                        serde_json::from_value(v).map_err(|e| format!("invalid edit plan: {e}"))?;
+                    let base = root
+                        .map(Path::to_path_buf)
+                        .unwrap_or_else(|| PathBuf::from("."));
+                    (p, base)
+                }
+                (None, Some(op_file)) => {
+                    let cop = confine_path(&op_file, root)?;
+                    let raw = read_file_bounded(&cop, MAX_XML_PART_BYTES)?;
+                    let text = String::from_utf8(raw)?;
+                    let p: PptxEditPlan = serde_json::from_str(&text)
+                        .map_err(|e| format!("invalid edit plan: {e}"))?;
+                    let base = cop
+                        .parent()
+                        .filter(|d| !d.as_os_str().is_empty())
+                        .unwrap_or_else(|| Path::new("."))
+                        .to_path_buf();
+                    (p, base)
+                }
+                (Some(_), Some(_)) => {
+                    return Err("provide either 'plan' or 'ops_path', not both".into());
+                }
+                (None, None) => {
+                    return Err("missing required 'plan' or 'ops_path'".into());
+                }
+            };
+
+            let fcfg = build_font_config(config, &a.fonts, None)?;
+            let mut meas = CosmicMeasurer::new(fcfg)?;
+            let eopts = EditOptions {
+                base_dir,
+                asset_root,
+                auto_fix_scope_override: a.auto_fix_scope,
+                max_image_dpi_override: a.max_image_dpi,
+                image_quality_override: a.image_quality,
+                diff_dir,
+                diff_scale: a.diff_scale.unwrap_or(1.5),
+                min_font_pt: a.min_font_pt.unwrap_or(12.0),
+                min_caption_font_pt: a.min_caption_font_pt.unwrap_or(10.0),
+                max_fix_iters: a.max_iters.unwrap_or(6),
+            };
+            let rep = edit_pptx(&inp, &outp, &plan, Some(&mut meas), &eopts)?;
+            Ok(serde_json::to_string(&rep)?)
+        }
+        other => Err(format!("unknown tool '{other}'").into()),
     }
 }
 
@@ -1323,7 +1413,7 @@ fn export_pdf_deck_mcp(
     outlined_text: bool,
     max_image_dpi: Option<f32>,
     image_quality: u8,
-) -> Result<Value, String> {
+) -> ToolResult<Value> {
     let rep = export_deck_pdf(
         resolved,
         meas,
@@ -1334,8 +1424,7 @@ fn export_pdf_deck_mcp(
             max_image_dpi,
             image_quality,
         },
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(json!({
         "path": pdf_path.display().to_string(),
         "pages": rep.pages,
@@ -1354,7 +1443,7 @@ fn export_pdf_deck_mcp(
     _outlined_text: bool,
     _max_image_dpi: Option<f32>,
     _image_quality: u8,
-) -> Result<Value, String> {
+) -> ToolResult<Value> {
     Err("PDF export requires the `pdf` feature (enabled by default)".into())
 }
 
@@ -1371,7 +1460,7 @@ fn export_pdf_slide_mcp(
     outlined_text: bool,
     max_image_dpi: Option<f32>,
     image_quality: u8,
-) -> Result<Value, String> {
+) -> ToolResult<Value> {
     let rep = export_slide_pdf(
         slide,
         canvas,
@@ -1385,8 +1474,7 @@ fn export_pdf_slide_mcp(
             max_image_dpi,
             image_quality,
         },
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     Ok(json!({
         "path": pdf_path.display().to_string(),
         "pages": rep.pages,
@@ -1408,6 +1496,6 @@ fn export_pdf_slide_mcp(
     _outlined_text: bool,
     _max_image_dpi: Option<f32>,
     _image_quality: u8,
-) -> Result<Value, String> {
+) -> ToolResult<Value> {
     Err("PDF export requires the `pdf` feature (enabled by default)".into())
 }

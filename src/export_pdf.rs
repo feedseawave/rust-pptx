@@ -4,17 +4,25 @@ use crate::assets::{
 };
 use crate::charts::{ChartCanvas, render_chart_with};
 use crate::connectors::{ArrowGraphic, ConnectorSegment, ResolvedConnector, build_arrow_graphic};
+use crate::draw_common::{
+    BulletMarkerDraw, TableBorderDraw, build_chart_placeholder_plan, build_decor_shape_ops,
+    build_ellipse_ops, build_rounded_rect_ops, build_table_draw_plan, build_wireframe_chrome,
+    decor_corner_radius, is_open_brace, layout_bullet_items, resolve_decor_line,
+    resolve_effective_stroke,
+};
 use crate::ir::{
-    BulletMarker, Canvas, CellBorders, ChartKind, CustomPath, CustomSubpath, DecorShape, Fill,
-    HexColor, ImageFit, PathOp, Rect, Rgba, Stroke, SurfacePattern, TableGridMode, TextAlign,
-    TextRun, TextStyle, Theme, VerticalAlign,
+    Canvas, CellBorders, CustomPath, CustomSubpath, DecorShape, Fill, ImageFit, PathOp, Rect, Rgba,
+    Stroke, SurfacePattern, TextAlign, TextRun, TextStyle, Theme, VerticalAlign,
 };
 use crate::layout::{ResolvedContent, ResolvedDeck, ResolvedNode, ResolvedSlide};
 use crate::measure::CosmicMeasurer;
 use crate::security::write_file_atomic;
 use krilla::Document;
 use krilla::color::rgb;
-use krilla::geom::{Path as KPath, PathBuilder as KPathBuilder, Point as KPoint, Rect as KRect, Size as KSize, Transform as KTransform};
+use krilla::geom::{
+    Path as KPath, PathBuilder as KPathBuilder, Point as KPoint, Size as KSize,
+    Transform as KTransform,
+};
 use krilla::image::Image as KImage;
 use krilla::metadata::Metadata;
 use krilla::num::NormalizedF32;
@@ -27,7 +35,6 @@ use krilla::paint::{
 use krilla::surface::Surface;
 use krilla::text::{Font as KFont, GlyphId as KGlyphId, KrillaGlyph};
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, TAU};
 use std::path::Path;
 use thiserror::Error;
 
@@ -249,7 +256,20 @@ impl PdfPageDrawer<'_, '_> {
 
         for (_, kind, idx) in items {
             if kind == 0 {
-                self.draw_node(&slide.nodes[idx], theme, measurer, assets);
+                let chart_th;
+                let eff_theme =
+                    if matches!(slide.nodes[idx].content, ResolvedContent::ChartSlot { .. }) {
+                        chart_th = crate::charts::chart_theme_for_node(
+                            theme,
+                            Some(&slide.background),
+                            &slide.nodes,
+                            idx,
+                        );
+                        &chart_th
+                    } else {
+                        theme
+                    };
+                self.draw_node(&slide.nodes[idx], eff_theme, measurer, assets);
             } else {
                 self.draw_connector(&slide.connectors[idx], theme, measurer);
             }
@@ -274,8 +294,11 @@ impl PdfPageDrawer<'_, '_> {
 
         let mut outer_pushes = 0usize;
         if has_rot {
-            self.surface
-                .push_transform(&KTransform::from_rotate_at(node.style.rotation_deg, cx, cy));
+            self.surface.push_transform(&KTransform::from_rotate_at(
+                node.style.rotation_deg,
+                cx,
+                cy,
+            ));
             outer_pushes += 1;
         }
 
@@ -305,29 +328,16 @@ impl PdfPageDrawer<'_, '_> {
             if let Some(ftf) = &flip_tf {
                 self.surface.push_transform(ftf);
             }
-            let (color, width, dashed) = if let Some(st) = &node.style.stroke {
-                (st.color.to_rgba_lossy().with_opacity(opacity), st.width_pt, st.dashed)
-            } else if let Some(fill) = &node.style.fill {
-                (
-                    fill.representative_rgba().with_opacity(opacity),
-                    if *shape == DecorShape::LineH {
-                        node.rect.height.max(1.0)
-                    } else {
-                        node.rect.width.max(1.0)
-                    },
-                    false,
-                )
-            } else {
-                (theme.border.to_rgba_lossy().with_opacity(opacity), 1.0, false)
-            };
-            let (x0, y0, x1, y1) = if *shape == DecorShape::LineH {
-                let y = node.rect.y + node.rect.height * 0.5;
-                (node.rect.x, y, node.rect.right(), y)
-            } else {
-                let x = node.rect.x + node.rect.width * 0.5;
-                (x, node.rect.y, x, node.rect.bottom())
-            };
-            self.stroke_line_dashed(x0, y0, x1, y1, color, width, dashed);
+            let line = resolve_decor_line(*shape, node.rect, &node.style, theme, opacity);
+            self.stroke_line_dashed(
+                line.x0,
+                line.y0,
+                line.x1,
+                line.y1,
+                line.color,
+                line.width_pt,
+                line.dashed,
+            );
             if flip_tf.is_some() {
                 self.surface.pop();
             }
@@ -341,20 +351,8 @@ impl PdfPageDrawer<'_, '_> {
             ResolvedContent::Decor { shape, .. } => *shape,
             _ => DecorShape::Rect,
         };
-        let radius = match decor_shape {
-            DecorShape::Pill => (node.rect.height * 0.5).max(node.style.radius_pt),
-            DecorShape::RoundRect if node.style.radius_pt <= 0.0 => 8.0,
-            DecorShape::BrowserFrame if node.style.radius_pt <= 0.0 => 8.0,
-            DecorShape::PhoneFrame if node.style.radius_pt <= 0.0 => 22.0,
-            _ => node.style.radius_pt,
-        };
-        let is_open_brace = matches!(
-            decor_shape,
-            DecorShape::BraceLeft
-                | DecorShape::BraceRight
-                | DecorShape::BraceTop
-                | DecorShape::BraceBottom
-        );
+        let radius = decor_corner_radius(decor_shape, node.rect, node.style.radius_pt);
+        let is_brace = is_open_brace(decor_shape);
 
         // Shape pass (under optional flip transform).
         if let Some(ftf) = &flip_tf {
@@ -364,7 +362,9 @@ impl PdfPageDrawer<'_, '_> {
             let built: Vec<(KPath, bool, bool)> = cp
                 .subpaths
                 .iter()
-                .filter_map(|sub| build_custom_subpath(node.rect, sub).map(|p| (p, sub.fill, sub.stroke)))
+                .filter_map(|sub| {
+                    build_custom_subpath(node.rect, sub).map(|p| (p, sub.fill, sub.stroke))
+                })
                 .collect();
             if let Some(sh) = &node.style.shadow {
                 let base_c = sh.color.to_rgba_lossy().with_opacity(opacity);
@@ -424,12 +424,10 @@ impl PdfPageDrawer<'_, '_> {
             || node.style.stroke.is_some()
             || node.style.pattern.is_some()
             || node.style.borders.is_some()
-            || is_open_brace
+            || is_brace
         {
             if let Some(path) = build_shape_path(node.rect, decor_shape, radius) {
-                if !is_open_brace
-                    && let Some(sh) = &node.style.shadow
-                {
+                if !is_brace && let Some(sh) = &node.style.shadow {
                     let base_c = sh.color.to_rgba_lossy().with_opacity(opacity);
                     let steps = if sh.blur_pt > 1.5 { 6 } else { 1 };
                     for s in 0..steps {
@@ -444,35 +442,20 @@ impl PdfPageDrawer<'_, '_> {
                             node.rect.width + spread * 2.0,
                             node.rect.height + spread * 2.0,
                         );
-                        if let Some(sp) = build_shape_path(expanded, decor_shape, radius + spread * 0.4) {
+                        if let Some(sp) =
+                            build_shape_path(expanded, decor_shape, radius + spread * 0.4)
+                        {
                             self.fill_path_solid(&sp, c);
                         }
                     }
                 }
-                if !is_open_brace
-                    && let Some(fill) = &node.style.fill
-                {
+                if !is_brace && let Some(fill) = &node.style.fill {
                     self.fill_path_with_fill(&path, fill, node.rect, opacity);
                 }
-                if !is_open_brace
-                    && let Some(pat) = &node.style.pattern
-                {
+                if !is_brace && let Some(pat) = &node.style.pattern {
                     self.draw_surface_pattern(node.rect, pat, Some(&path), opacity);
                 }
-                let eff_stroke = if is_open_brace && node.style.stroke.is_none() {
-                    Some(Stroke {
-                        color: node
-                            .style
-                            .fill
-                            .as_ref()
-                            .map(|f| HexColor(f.representative_rgba().to_hex()))
-                            .unwrap_or_else(|| theme.text_muted.clone()),
-                        width_pt: 1.5,
-                        dashed: false,
-                    })
-                } else {
-                    node.style.stroke.clone()
-                };
+                let eff_stroke = resolve_effective_stroke(is_brace, &node.style, theme);
                 if let Some(st) = &eff_stroke {
                     self.stroke_path_with_stroke(&path, st, opacity);
                 }
@@ -525,61 +508,48 @@ impl PdfPageDrawer<'_, '_> {
                     .to_rgba_lossy()
                     .with_opacity(opacity);
                 let rect = node.content_rect;
-                let base_indent = (*indent_pt).max(0.0);
-                let mut y = rect.y;
-                let mut counters = [0usize; 9];
-                for (i, item) in items.iter().enumerate() {
-                    let lvl = (item.level() as usize).min(8);
-                    for c in &mut counters[(lvl + 1)..] {
-                        *c = 0;
-                    }
-                    let eff_marker = item.marker_override().unwrap_or(*marker);
-                    let pad = if eff_marker == BulletMarker::None {
-                        lvl as f32 * base_indent
-                    } else {
-                        (lvl + 1) as f32 * base_indent
-                    };
-                    let ih = item_heights_pt
-                        .get(i)
-                        .copied()
-                        .unwrap_or(style.size_pt * style.line_height);
-                    let prefix = if eff_marker == BulletMarker::Numbered {
-                        let p = format!("{}. ", counters[lvl] + 1);
-                        counters[lvl] += 1;
-                        p
-                    } else if lvl > 0 && eff_marker == BulletMarker::Disc {
-                        "◦ ".to_string()
-                    } else {
-                        eff_marker.prefix(i)
-                    };
-                    if eff_marker == BulletMarker::Check {
-                        let mx = rect.x + lvl as f32 * base_indent;
-                        let sz = (style.size_pt * 0.62).clamp(5.0, base_indent.max(5.0) * 0.85);
-                        let line_h = style.size_pt * style.line_height.max(1.0);
-                        let cy = y + line_h * 0.48;
-                        let mut pb = KPathBuilder::new();
-                        pb.move_to(mx + sz * 0.08, cy + sz * 0.04);
-                        pb.line_to(mx + sz * 0.40, cy + sz * 0.36);
-                        pb.line_to(mx + sz * 0.96, cy - sz * 0.30);
-                        if let Some(p) = pb.finish() {
-                            self.stroke_path_solid(&p, fg, (style.size_pt * 0.13).max(1.2), false);
+                for entry in layout_bullet_items(
+                    rect,
+                    items,
+                    item_heights_pt,
+                    *marker,
+                    *indent_pt,
+                    *item_gap_pt,
+                    style,
+                ) {
+                    match entry.marker {
+                        BulletMarkerDraw::None => {}
+                        BulletMarkerDraw::Check {
+                            pts,
+                            stroke_width_pt,
+                        } => {
+                            let mut pb = KPathBuilder::new();
+                            pb.move_to(pts[0].0, pts[0].1);
+                            pb.line_to(pts[1].0, pts[1].1);
+                            pb.line_to(pts[2].0, pts[2].1);
+                            if let Some(p) = pb.finish() {
+                                self.stroke_path_solid(&p, fg, stroke_width_pt.max(1.2), false);
+                            }
                         }
-                    } else if !prefix.is_empty() {
-                        let marker_rect = Rect::new(rect.x + lvl as f32 * base_indent, y, base_indent, ih);
-                        let mut m_style = style.clone();
-                        m_style.align = TextAlign::Left;
-                        self.draw_text_block(
-                            &prefix,
-                            &[],
-                            &m_style,
-                            theme,
-                            marker_rect,
-                            fg,
-                            measurer,
-                            node.constraints.clip_overflow,
-                        );
+                        BulletMarkerDraw::Text {
+                            text: prefix,
+                            rect: marker_rect,
+                        } => {
+                            let mut m_style = style.clone();
+                            m_style.align = TextAlign::Left;
+                            self.draw_text_block(
+                                &prefix,
+                                &[],
+                                &m_style,
+                                theme,
+                                marker_rect,
+                                fg,
+                                measurer,
+                                node.constraints.clip_overflow,
+                            );
+                        }
                     }
-                    let text_rect = Rect::new(rect.x + pad, y, (rect.width - pad).max(1.0), ih);
+                    let item = &items[entry.index];
                     let runs = item.runs();
                     if runs.is_empty() {
                         let plain = item.plain_text();
@@ -588,7 +558,7 @@ impl PdfPageDrawer<'_, '_> {
                             &[],
                             style,
                             theme,
-                            text_rect,
+                            entry.text_rect,
                             fg,
                             measurer,
                             node.constraints.clip_overflow,
@@ -599,195 +569,40 @@ impl PdfPageDrawer<'_, '_> {
                             runs,
                             style,
                             theme,
-                            text_rect,
+                            entry.text_rect,
                             fg,
                             measurer,
                             node.constraints.clip_overflow,
                         );
                     }
-                    y += ih + item_gap_pt.max(0.0);
                 }
             }
-            ResolvedContent::Table {
-                col_widths_pt,
-                row_heights_pt,
-                col_aligns,
-                headers,
-                rows,
-                header_fill,
-                zebra_fill,
-                border_color,
-                grid_lines,
-                header_style,
-                cell_style,
-                cell_padding,
-                ..
-            } => {
-                let mut col_xs = Vec::with_capacity(col_widths_pt.len() + 1);
-                let mut acc_x = node.content_rect.x;
-                for &cw in col_widths_pt {
-                    col_xs.push(acc_x);
-                    acc_x += cw;
-                }
-                col_xs.push(acc_x);
-
-                let mut row_ys = Vec::with_capacity(row_heights_pt.len() + 1);
-                let mut acc_y = node.content_rect.y;
-                for &rh in row_heights_pt {
-                    row_ys.push(acc_y);
-                    acc_y += rh;
-                }
-                row_ys.push(acc_y);
-
-                let border = border_color.to_rgba_lossy().with_opacity(opacity);
-                let mut row_idx = 0usize;
-                if !headers.is_empty() {
-                    let y = row_ys.first().copied().unwrap_or(node.content_rect.y);
-                    let rh = row_heights_pt.first().copied().unwrap_or(24.0);
-                    let h_bg = header_fill.to_rgba_lossy().with_opacity(opacity);
-                    let h_fg = header_style
-                        .color
-                        .as_ref()
-                        .unwrap_or(&theme.text_primary)
-                        .to_rgba_lossy()
-                        .with_opacity(opacity);
-                    for (ci, &cw) in col_widths_pt.iter().enumerate() {
-                        let cell_rect = Rect::new(col_xs[ci], y, cw, rh);
-                        self.fill_solid_rect(cell_rect, 0.0, h_bg);
-                        match grid_lines {
-                            TableGridMode::All => {
-                                self.stroke_rect(cell_rect, 0.0, border, 0.75, false);
-                            }
-                            TableGridMode::Horizontal => {
-                                self.stroke_line_dashed(
-                                    cell_rect.x,
-                                    cell_rect.bottom(),
-                                    cell_rect.right(),
-                                    cell_rect.bottom(),
-                                    border,
-                                    1.1,
-                                    false,
-                                );
-                            }
-                            TableGridMode::None => {}
-                        }
-                        if let Some(txt) = headers.get(ci) {
-                            let mut st = header_style.clone();
-                            if let Some(&al) = col_aligns.get(ci) {
-                                st.align = al;
-                            }
-                            st.valign = VerticalAlign::Middle;
-                            self.draw_text_block(
-                                txt,
-                                &[],
-                                &st,
-                                theme,
-                                cell_padding.inset_rect(cell_rect),
-                                h_fg,
-                                measurer,
-                                true,
-                            );
-                        }
+            ResolvedContent::Table { .. } => {
+                let plan = build_table_draw_plan(node.content_rect, &node.content, theme, opacity);
+                for cell in plan.cells {
+                    if let Some(bg) = cell.fill {
+                        self.fill_solid_rect(cell.rect, 0.0, bg);
                     }
-                    row_idx += 1;
-                }
-
-                let base_c_fg = cell_style
-                    .color
-                    .as_ref()
-                    .unwrap_or(&theme.text_primary)
-                    .to_rgba_lossy()
-                    .with_opacity(opacity);
-                let mut deferred_borders: Vec<(Rect, Option<&crate::ir::CellBorders>)> = Vec::new();
-                for (ri, row) in rows.iter().enumerate() {
-                    let gr = row_idx + ri;
-                    let y = row_ys.get(gr).copied().unwrap_or(node.content_rect.y);
-                    for (ci, cell) in row.iter().enumerate() {
-                        if cell.h_merge || cell.v_merge || ci >= col_widths_pt.len() {
-                            continue;
-                        }
-                        let cs = (cell.col_span.max(1) as usize).min(col_widths_pt.len() - ci);
-                        let rs = (cell.row_span.max(1) as usize)
-                            .min(row_heights_pt.len().saturating_sub(gr).max(1));
-                        let x = col_xs[ci];
-                        let cw = col_xs.get(ci + cs).copied().unwrap_or(x) - x;
-                        let rh = row_ys.get(gr + rs).copied().unwrap_or(y + 22.0) - y;
-                        let cell_rect = Rect::new(x, y, cw, rh);
-
-                        if let Some(bg_hex) = cell.fill.as_ref() {
-                            self.fill_solid_rect(
-                                cell_rect,
-                                0.0,
-                                bg_hex.to_rgba_lossy().with_opacity(opacity),
-                            );
-                        } else if cell.borders.is_none() {
-                            let bg_opt = if ri % 2 == 1 {
-                                zebra_fill.as_ref().or(match grid_lines {
-                                    TableGridMode::All => Some(&theme.surface),
-                                    _ => None,
-                                })
-                            } else {
-                                match grid_lines {
-                                    TableGridMode::All => Some(&theme.surface),
-                                    _ => None,
-                                }
-                            };
-                            if let Some(bg_hex) = bg_opt {
-                                self.fill_solid_rect(
-                                    cell_rect,
-                                    0.0,
-                                    bg_hex.to_rgba_lossy().with_opacity(opacity),
-                                );
-                            }
-                        }
-                        deferred_borders.push((cell_rect, cell.borders.as_ref()));
-
-                        if !cell.text.is_empty() {
-                            let mut st = TextStyle::merged_over(cell.text_style.as_ref(), cell_style);
-                            if let Some(al) = cell.align.or_else(|| col_aligns.get(ci).copied()) {
-                                st.align = al;
-                            }
-                            st.valign = cell.valign.unwrap_or(VerticalAlign::Middle);
-                            let fg = cell
-                                .text_style
-                                .as_ref()
-                                .and_then(|o| o.color.as_ref())
-                                .map(|c| c.to_rgba_lossy().with_opacity(opacity))
-                                .unwrap_or(base_c_fg);
-                            self.draw_text_block(
-                                &cell.text,
-                                &[],
-                                &st,
-                                theme,
-                                cell_padding.inset_rect(cell_rect),
-                                fg,
-                                measurer,
-                                true,
-                            );
-                        }
+                    if let Some((txt, st, text_rect, fg)) = cell.text {
+                        self.draw_text_block(&txt, &[], &st, theme, text_rect, fg, measurer, true);
                     }
                 }
-                for (cell_rect, cb_opt) in deferred_borders {
-                    if let Some(cb) = cb_opt {
-                        self.draw_cell_borders(cell_rect, cb, opacity);
-                    } else {
-                        match grid_lines {
-                            TableGridMode::All => {
-                                self.stroke_rect(cell_rect, 0.0, border, 0.6, false);
-                            }
-                            TableGridMode::Horizontal => {
-                                self.stroke_line_dashed(
-                                    cell_rect.x,
-                                    cell_rect.bottom(),
-                                    cell_rect.right(),
-                                    cell_rect.bottom(),
-                                    border.with_opacity(0.65),
-                                    0.55,
-                                    false,
-                                );
-                            }
-                            TableGridMode::None => {}
-                        }
+                for b in plan.borders {
+                    match b {
+                        TableBorderDraw::Rect {
+                            rect,
+                            color,
+                            width_pt,
+                        } => self.stroke_rect(rect, 0.0, color, width_pt, false),
+                        TableBorderDraw::Line {
+                            x0,
+                            y0,
+                            x1,
+                            y1,
+                            color,
+                            width_pt,
+                            dashed,
+                        } => self.stroke_line_dashed(x0, y0, x1, y1, color, width_pt, dashed),
                     }
                 }
             }
@@ -849,16 +664,21 @@ impl PdfPageDrawer<'_, '_> {
                         assets,
                     );
                 } else {
-                    self.draw_chart_placeholder(
+                    let plan = build_chart_placeholder_plan(
                         node.content_rect,
                         title,
                         *chart_kind,
                         data_ref,
                         caption.as_deref(),
                         theme,
-                        measurer,
                         opacity,
                     );
+                    for (bar_rect, bar_c) in plan.bars {
+                        self.fill_solid_rect(bar_rect, 3.0, bar_c);
+                    }
+                    for (txt, st, tr, fg) in plan.texts {
+                        self.draw_text_block(&txt, &[], &st, theme, tr, fg, measurer, true);
+                    }
                 }
             }
             ResolvedContent::Decor {
@@ -914,60 +734,15 @@ impl PdfPageDrawer<'_, '_> {
         theme: &Theme,
         opacity: f32,
     ) {
-        let border_c = theme.border.to_rgba_lossy().with_opacity(opacity);
-        match shape {
-            DecorShape::BrowserFrame => {
-                let bar_h = 24.0f32.min(rect.height * 0.25);
-                if bar_h >= 12.0 {
-                    self.stroke_line_dashed(
-                        rect.x,
-                        rect.y + bar_h,
-                        rect.right(),
-                        rect.y + bar_h,
-                        border_c,
-                        0.85,
-                        false,
-                    );
-                    let cy = rect.y + bar_h * 0.5;
-                    let r = (bar_h * 0.18).clamp(2.2, 4.0);
-                    let colors = [
-                        Rgba { r: 239, g: 68, b: 68, a: 220 }.with_opacity(opacity),
-                        Rgba { r: 245, g: 158, b: 11, a: 220 }.with_opacity(opacity),
-                        Rgba { r: 34, g: 197, b: 94, a: 220 }.with_opacity(opacity),
-                    ];
-                    for (i, c) in colors.into_iter().enumerate() {
-                        let cx = rect.x + 12.0 + i as f32 * (r * 3.1);
-                        if cx + r < rect.right() {
-                            self.fill_circle_solid(cx, cy, r, c);
-                        }
-                    }
-                    let pill_w = (rect.width * 0.42).clamp(36.0, 220.0);
-                    let pill_h = (bar_h * 0.52).max(8.0);
-                    let px = rect.x + (rect.width - pill_w) * 0.5;
-                    let py = rect.y + (bar_h - pill_h) * 0.5;
-                    if px > rect.x + 48.0 {
-                        let pill_c = Rgba { r: 148, g: 163, b: 184, a: 45 }.with_opacity(opacity);
-                        self.fill_solid_rect(Rect::new(px, py, pill_w, pill_h), pill_h * 0.5, pill_c);
-                    }
-                }
-            }
-            DecorShape::PhoneFrame => {
-                let nw = (rect.width * 0.28).clamp(26.0, 84.0);
-                let nh = (rect.height * 0.018).clamp(5.0, 12.0);
-                let nx = rect.x + (rect.width - nw) * 0.5;
-                let ny = rect.y + (radius * 0.45).max(8.0);
-                if rect.height > 80.0 {
-                    let pill_c = Rgba { r: 15, g: 23, b: 42, a: 180 }.with_opacity(opacity);
-                    self.fill_solid_rect(Rect::new(nx, ny, nw, nh), nh * 0.5, pill_c);
-                    let hw = (rect.width * 0.34).clamp(32.0, 110.0);
-                    let hh = 3.2f32;
-                    let hx = rect.x + (rect.width - hw) * 0.5;
-                    let hy = rect.bottom() - 10.0;
-                    let home_c = Rgba { r: 148, g: 163, b: 184, a: 170 }.with_opacity(opacity);
-                    self.fill_solid_rect(Rect::new(hx, hy, hw, hh), hh * 0.5, home_c);
-                }
-            }
-            _ => {}
+        let chrome = build_wireframe_chrome(rect, shape, radius, theme, opacity);
+        for (x0, y0, x1, y1, color, width_pt) in chrome.lines {
+            self.stroke_line_dashed(x0, y0, x1, y1, color, width_pt, false);
+        }
+        for (cx, cy, r, color) in chrome.circles {
+            self.fill_circle_solid(cx, cy, r, color);
+        }
+        for (r_rect, r_rad, color) in chrome.rects {
+            self.fill_solid_rect(r_rect, r_rad, color);
         }
     }
 
@@ -1043,7 +818,15 @@ impl PdfPageDrawer<'_, '_> {
                     self.fill_circle_solid(cx, cy, r, stroke_c);
                 }
                 ArrowGraphic::Line { x0, y0, x1, y1 } => {
-                    self.stroke_line_dashed(x0, y0, x1, y1, stroke_c, conn.width_pt.max(1.2), false);
+                    self.stroke_line_dashed(
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        stroke_c,
+                        conn.width_pt.max(1.2),
+                        false,
+                    );
                 }
             }
         }
@@ -1082,8 +865,28 @@ impl PdfPageDrawer<'_, '_> {
             return;
         }
         let Some(asset) = assets.get(key) else {
-            self.fill_solid_rect(dst, 0.0, Rgba { r: 226, g: 232, b: 240, a: 180 });
-            self.stroke_rect(dst, 0.0, Rgba { r: 148, g: 163, b: 184, a: 220 }, 1.0, true);
+            self.fill_solid_rect(
+                dst,
+                0.0,
+                Rgba {
+                    r: 226,
+                    g: 232,
+                    b: 240,
+                    a: 180,
+                },
+            );
+            self.stroke_rect(
+                dst,
+                0.0,
+                Rgba {
+                    r: 148,
+                    g: 163,
+                    b: 184,
+                    a: 220,
+                },
+                1.0,
+                true,
+            );
             return;
         };
 
@@ -1176,71 +979,6 @@ impl PdfPageDrawer<'_, '_> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw_chart_placeholder(
-        &mut self,
-        content_rect: Rect,
-        title: &str,
-        chart_kind: ChartKind,
-        data_ref: &str,
-        caption: Option<&str>,
-        theme: &Theme,
-        measurer: &mut CosmicMeasurer,
-        opacity: f32,
-    ) {
-        let title_fg = theme.text_primary.to_rgba_lossy().with_opacity(opacity);
-        let muted_fg = theme.text_muted.to_rgba_lossy().with_opacity(opacity);
-        self.draw_text_block(
-            title,
-            &[],
-            &theme.typography.card_title,
-            theme,
-            Rect::new(content_rect.x, content_rect.y, content_rect.width, 22.0),
-            title_fg,
-            measurer,
-            true,
-        );
-        let meta = format!("[{chart_kind:?} · {data_ref}]");
-        self.draw_text_block(
-            &meta,
-            &[],
-            &theme.typography.caption,
-            theme,
-            Rect::new(content_rect.x, content_rect.y + 22.0, content_rect.width, 16.0),
-            muted_fg,
-            measurer,
-            true,
-        );
-        let plot_top = content_rect.y + 44.0;
-        let plot_bottom = content_rect.bottom() - if caption.is_some() { 18.0 } else { 4.0 };
-        let plot_h = (plot_bottom - plot_top).max(12.0);
-        let plot_w = content_rect.width.max(20.0);
-        let accent = theme.accent.to_rgba_lossy().with_opacity(opacity * 0.45);
-        let accent_hi = theme.accent.to_rgba_lossy().with_opacity(opacity * 0.78);
-        let bars = [0.38f32, 0.64, 0.52, 0.86, 0.71, 0.92];
-        let gap = 8.0f32;
-        let bw = ((plot_w - gap * (bars.len() - 1) as f32) / bars.len() as f32).max(6.0);
-        for (i, frac) in bars.iter().enumerate() {
-            let bh = plot_h * *frac;
-            let bx = content_rect.x + i as f32 * (bw + gap);
-            let by = plot_bottom - bh;
-            let c = if i % 2 == 1 { accent_hi } else { accent };
-            self.fill_solid_rect(Rect::new(bx, by, bw, bh), 3.0, c);
-        }
-        if let Some(cap) = caption {
-            self.draw_text_block(
-                cap,
-                &[],
-                &theme.typography.caption,
-                theme,
-                Rect::new(content_rect.x, plot_bottom + 4.0, content_rect.width, 14.0),
-                muted_fg,
-                measurer,
-                true,
-            );
-        }
-    }
-
-    #[allow(clippy::too_many_arguments)]
     fn draw_text_block(
         &mut self,
         text: &str,
@@ -1311,7 +1049,12 @@ impl PdfPageDrawer<'_, '_> {
                     if under || strike {
                         let lc = g
                             .color_opt
-                            .map(|c| Rgba { r: c.r(), g: c.g(), b: c.b(), a: c.a() })
+                            .map(|c| Rgba {
+                                r: c.r(),
+                                g: c.g(),
+                                b: c.b(),
+                                a: c.a(),
+                            })
                             .unwrap_or(fg);
                         let thick = (g.font_size * 0.06).max(0.75);
                         if under {
@@ -1344,7 +1087,12 @@ impl PdfPageDrawer<'_, '_> {
                 let size0 = g0.font_size.max(0.5);
                 let color0 = g0
                     .color_opt
-                    .map(|c| Rgba { r: c.r(), g: c.g(), b: c.b(), a: c.a() })
+                    .map(|c| Rgba {
+                        r: c.r(),
+                        g: c.g(),
+                        b: c.b(),
+                        a: c.a(),
+                    })
                     .unwrap_or(fg);
 
                 let mut j = i + 1;
@@ -1352,11 +1100,14 @@ impl PdfPageDrawer<'_, '_> {
                     let gj = &lrun.glyphs[j];
                     let cj = gj
                         .color_opt
-                        .map(|c| Rgba { r: c.r(), g: c.g(), b: c.b(), a: c.a() })
+                        .map(|c| Rgba {
+                            r: c.r(),
+                            g: c.g(),
+                            b: c.b(),
+                            a: c.a(),
+                        })
                         .unwrap_or(fg);
-                    if gj.font_id == font_id0
-                        && (gj.font_size - size0).abs() < 0.01
-                        && cj == color0
+                    if gj.font_id == font_id0 && (gj.font_size - size0).abs() < 0.01 && cj == color0
                     {
                         j += 1;
                     } else {
@@ -1367,9 +1118,11 @@ impl PdfPageDrawer<'_, '_> {
                 if color0.a > 0 {
                     let kfont_opt = self.font_cache.entry(font_id0).or_insert_with(|| {
                         let mut loaded: Option<KFont> = None;
-                        font_system.db().with_face_data(font_id0, |bytes, face_index| {
-                            loaded = KFont::new(bytes.to_vec().into(), face_index);
-                        });
+                        font_system
+                            .db()
+                            .with_face_data(font_id0, |bytes, face_index| {
+                                loaded = KFont::new(bytes.to_vec().into(), face_index);
+                            });
                         loaded
                     });
 
@@ -1754,7 +1507,8 @@ impl ChartCanvas for PdfPageDrawer<'_, '_> {
                     },
                     KStop {
                         offset: NormalizedF32::ONE,
-                        color: rgb::Color::new(bottom_color.r, bottom_color.g, bottom_color.b).into(),
+                        color: rgb::Color::new(bottom_color.r, bottom_color.g, bottom_color.b)
+                            .into(),
                         opacity: NormalizedF32::new(bottom_color.a as f32 / 255.0)
                             .unwrap_or(NormalizedF32::ZERO),
                     },
@@ -1856,21 +1610,18 @@ fn pixmap_to_kimage(asset: &crate::assets::AssetData, w: u32, h: u32) -> Option<
     Some(KImage::from_rgba8(rgba, pw, ph))
 }
 
-fn build_custom_subpath(rect: Rect, sub: &CustomSubpath) -> Option<KPath> {
-    if rect.width <= 0.0 || rect.height <= 0.0 || sub.ops.is_empty() {
+fn path_ops_to_krilla(ops: &[PathOp], ox: f32, oy: f32, sx: f32, sy: f32) -> Option<KPath> {
+    if ops.is_empty() {
         return None;
     }
     let mut pb = KPathBuilder::new();
-    for op in &sub.ops {
+    for op in ops {
         match *op {
-            PathOp::MoveTo { x, y } => pb.move_to(rect.x + x * rect.width, rect.y + y * rect.height),
-            PathOp::LineTo { x, y } => pb.line_to(rect.x + x * rect.width, rect.y + y * rect.height),
-            PathOp::QuadTo { cx, cy, x, y } => pb.quad_to(
-                rect.x + cx * rect.width,
-                rect.y + cy * rect.height,
-                rect.x + x * rect.width,
-                rect.y + y * rect.height,
-            ),
+            PathOp::MoveTo { x, y } => pb.move_to(ox + x * sx, oy + y * sy),
+            PathOp::LineTo { x, y } => pb.line_to(ox + x * sx, oy + y * sy),
+            PathOp::QuadTo { cx, cy, x, y } => {
+                pb.quad_to(ox + cx * sx, oy + cy * sy, ox + x * sx, oy + y * sy)
+            }
             PathOp::CubicTo {
                 c1x,
                 c1y,
@@ -1879,12 +1630,12 @@ fn build_custom_subpath(rect: Rect, sub: &CustomSubpath) -> Option<KPath> {
                 x,
                 y,
             } => pb.cubic_to(
-                rect.x + c1x * rect.width,
-                rect.y + c1y * rect.height,
-                rect.x + c2x * rect.width,
-                rect.y + c2y * rect.height,
-                rect.x + x * rect.width,
-                rect.y + y * rect.height,
+                ox + c1x * sx,
+                oy + c1y * sy,
+                ox + c2x * sx,
+                oy + c2y * sy,
+                ox + x * sx,
+                oy + y * sy,
             ),
             PathOp::Close => pb.close(),
         }
@@ -1892,276 +1643,24 @@ fn build_custom_subpath(rect: Rect, sub: &CustomSubpath) -> Option<KPath> {
     pb.finish()
 }
 
-fn build_ellipse(cx: f32, cy: f32, rx: f32, ry: f32) -> Option<KPath> {
-    if rx <= 0.0 || ry <= 0.0 {
+fn build_custom_subpath(rect: Rect, sub: &CustomSubpath) -> Option<KPath> {
+    if rect.width <= 0.0 || rect.height <= 0.0 {
         return None;
     }
-    let kx = rx * 0.552_284_8;
-    let ky = ry * 0.552_284_8;
-    let mut pb = KPathBuilder::new();
-    pb.move_to(cx, cy - ry);
-    pb.cubic_to(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy);
-    pb.cubic_to(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
-    pb.cubic_to(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
-    pb.cubic_to(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);
-    pb.close();
-    pb.finish()
+    path_ops_to_krilla(&sub.ops, rect.x, rect.y, rect.width, rect.height)
+}
+
+fn build_ellipse(cx: f32, cy: f32, rx: f32, ry: f32) -> Option<KPath> {
+    let ops = build_ellipse_ops(cx, cy, rx, ry);
+    path_ops_to_krilla(&ops, 0.0, 0.0, 1.0, 1.0)
 }
 
 fn build_rounded_rect(rect: Rect, radius_pt: f32) -> Option<KPath> {
-    let x = rect.x;
-    let y = rect.y;
-    let w = rect.width;
-    let h = rect.height;
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let r = radius_pt.clamp(0.0, (w * 0.5).min(h * 0.5));
-    let mut pb = KPathBuilder::new();
-    if r <= 0.25 {
-        if let Some(kr) = KRect::from_xywh(x, y, w, h) {
-            pb.push_rect(kr);
-        }
-        return pb.finish();
-    }
-    let k = r * 0.552_284_8;
-    pb.move_to(x + r, y);
-    pb.line_to(x + w - r, y);
-    pb.cubic_to(x + w - r + k, y, x + w, y + r - k, x + w, y + r);
-    pb.line_to(x + w, y + h - r);
-    pb.cubic_to(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h);
-    pb.line_to(x + r, y + h);
-    pb.cubic_to(x + r - k, y + h, x, y + h - r + k, x, y + h - r);
-    pb.line_to(x, y + r);
-    pb.cubic_to(x, y + r - k, x + r - k, y, x + r, y);
-    pb.close();
-    pb.finish()
+    let ops = build_rounded_rect_ops(rect, radius_pt);
+    path_ops_to_krilla(&ops, 0.0, 0.0, 1.0, 1.0)
 }
 
 fn build_shape_path(rect: Rect, shape: DecorShape, radius_pt: f32) -> Option<KPath> {
-    let x = rect.x;
-    let y = rect.y;
-    let w = rect.width;
-    let h = rect.height;
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let poly = |pts: &[(f32, f32)]| -> Option<KPath> {
-        let mut pb = KPathBuilder::new();
-        for (i, &(px, py)) in pts.iter().enumerate() {
-            if i == 0 {
-                pb.move_to(px, py);
-            } else {
-                pb.line_to(px, py);
-            }
-        }
-        pb.close();
-        pb.finish()
-    };
-    match shape {
-        DecorShape::Ellipse => build_ellipse(x + w * 0.5, y + h * 0.5, w * 0.5, h * 0.5),
-        DecorShape::BadgeCircle => {
-            let r = w.min(h) * 0.5;
-            build_ellipse(x + w * 0.5, y + h * 0.5, r, r)
-        }
-        DecorShape::BraceLeft => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            let mut pb = KPathBuilder::new();
-            pb.move_to(x + w, y);
-            pb.cubic_to(xm, y, xm, y + h * 0.15, xm, y + h * 0.35);
-            pb.cubic_to(xm, ym - h * 0.05, xm, ym, x, ym);
-            pb.cubic_to(xm, ym, xm, ym + h * 0.05, xm, y + h * 0.65);
-            pb.cubic_to(xm, y + h * 0.85, xm, y + h, x + w, y + h);
-            pb.finish()
-        }
-        DecorShape::BraceRight => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            let mut pb = KPathBuilder::new();
-            pb.move_to(x, y);
-            pb.cubic_to(xm, y, xm, y + h * 0.15, xm, y + h * 0.35);
-            pb.cubic_to(xm, ym - h * 0.05, xm, ym, x + w, ym);
-            pb.cubic_to(xm, ym, xm, ym + h * 0.05, xm, y + h * 0.65);
-            pb.cubic_to(xm, y + h * 0.85, xm, y + h, x, y + h);
-            pb.finish()
-        }
-        DecorShape::BraceTop => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            let mut pb = KPathBuilder::new();
-            pb.move_to(x, y + h);
-            pb.cubic_to(x, ym, x + w * 0.15, ym, x + w * 0.35, ym);
-            pb.cubic_to(xm - w * 0.05, ym, xm, ym, xm, y);
-            pb.cubic_to(xm, ym, xm + w * 0.05, ym, x + w * 0.65, ym);
-            pb.cubic_to(x + w * 0.85, ym, x + w, ym, x + w, y + h);
-            pb.finish()
-        }
-        DecorShape::BraceBottom => {
-            let xm = x + w * 0.5;
-            let ym = y + h * 0.5;
-            let mut pb = KPathBuilder::new();
-            pb.move_to(x, y);
-            pb.cubic_to(x, ym, x + w * 0.15, ym, x + w * 0.35, ym);
-            pb.cubic_to(xm - w * 0.05, ym, xm, ym, xm, y + h);
-            pb.cubic_to(xm, ym, xm + w * 0.05, ym, x + w * 0.65, ym);
-            pb.cubic_to(x + w * 0.85, ym, x + w, ym, x + w, y);
-            pb.finish()
-        }
-        DecorShape::Triangle => poly(&[(x + w * 0.5, y), (x + w, y + h), (x, y + h)]),
-        DecorShape::Diamond => poly(&[
-            (x + w * 0.5, y),
-            (x + w, y + h * 0.5),
-            (x + w * 0.5, y + h),
-            (x, y + h * 0.5),
-        ]),
-        DecorShape::RightArrow => {
-            let head = (w * 0.35).min(h * 0.8);
-            poly(&[
-                (x, y + h * 0.25),
-                (x + w - head, y + h * 0.25),
-                (x + w - head, y),
-                (x + w, y + h * 0.5),
-                (x + w - head, y + h),
-                (x + w - head, y + h * 0.75),
-                (x, y + h * 0.75),
-            ])
-        }
-        DecorShape::LeftArrow => {
-            let head = (w * 0.35).min(h * 0.8);
-            poly(&[
-                (x + w, y + h * 0.25),
-                (x + head, y + h * 0.25),
-                (x + head, y),
-                (x, y + h * 0.5),
-                (x + head, y + h),
-                (x + head, y + h * 0.75),
-                (x + w, y + h * 0.75),
-            ])
-        }
-        DecorShape::UpArrow => {
-            let head = (h * 0.35).min(w * 0.8);
-            poly(&[
-                (x + w * 0.5, y),
-                (x + w, y + head),
-                (x + w * 0.75, y + head),
-                (x + w * 0.75, y + h),
-                (x + w * 0.25, y + h),
-                (x + w * 0.25, y + head),
-                (x, y + head),
-            ])
-        }
-        DecorShape::DownArrow => {
-            let head = (h * 0.35).min(w * 0.8);
-            poly(&[
-                (x + w * 0.25, y),
-                (x + w * 0.75, y),
-                (x + w * 0.75, y + h - head),
-                (x + w, y + h - head),
-                (x + w * 0.5, y + h),
-                (x, y + h - head),
-                (x + w * 0.25, y + h - head),
-            ])
-        }
-        DecorShape::Parallelogram => {
-            let skew = (w * 0.22).min(h * 0.5);
-            poly(&[(x + skew, y), (x + w, y), (x + w - skew, y + h), (x, y + h)])
-        }
-        DecorShape::Trapezoid => {
-            let inset = (w * 0.2).min(h * 0.45);
-            poly(&[(x + inset, y), (x + w - inset, y), (x + w, y + h), (x, y + h)])
-        }
-        DecorShape::Pentagon => {
-            let notch = (w * 0.25).min(h * 0.55);
-            poly(&[
-                (x, y),
-                (x + w - notch, y),
-                (x + w, y + h * 0.5),
-                (x + w - notch, y + h),
-                (x, y + h),
-            ])
-        }
-        DecorShape::Hexagon => {
-            let dx = (w * 0.22).min(h * 0.5);
-            poly(&[
-                (x + dx, y),
-                (x + w - dx, y),
-                (x + w, y + h * 0.5),
-                (x + w - dx, y + h),
-                (x + dx, y + h),
-                (x, y + h * 0.5),
-            ])
-        }
-        DecorShape::Octagon => {
-            let d = (w.min(h) * 0.28).max(1.0);
-            poly(&[
-                (x + d, y),
-                (x + w - d, y),
-                (x + w, y + d),
-                (x + w, y + h - d),
-                (x + w - d, y + h),
-                (x + d, y + h),
-                (x, y + h - d),
-                (x, y + d),
-            ])
-        }
-        DecorShape::Plus => {
-            let t = w.min(h) * 0.28;
-            let x1 = x + (w - t) * 0.5;
-            let x2 = x1 + t;
-            let y1 = y + (h - t) * 0.5;
-            let y2 = y1 + t;
-            poly(&[
-                (x1, y),
-                (x2, y),
-                (x2, y1),
-                (x + w, y1),
-                (x + w, y2),
-                (x2, y2),
-                (x2, y + h),
-                (x1, y + h),
-                (x1, y2),
-                (x, y2),
-                (x, y1),
-                (x1, y1),
-            ])
-        }
-        DecorShape::Chevron => {
-            let notch = (w * 0.22).min(h * 0.55);
-            poly(&[
-                (x, y),
-                (x + w - notch, y),
-                (x + w, y + h * 0.5),
-                (x + w - notch, y + h),
-                (x, y + h),
-                (x + notch, y + h * 0.5),
-            ])
-        }
-        DecorShape::Star5 => {
-            let cx = x + w * 0.5;
-            let cy = y + h * 0.5;
-            let rx = w * 0.5;
-            let ry = h * 0.5;
-            let mut pts = Vec::with_capacity(10);
-            for i in 0..10 {
-                let a = -FRAC_PI_2 + i as f32 * (TAU / 10.0);
-                let m = if i % 2 == 0 { 1.0 } else { 0.4 };
-                pts.push((cx + rx * m * a.cos(), cy + ry * m * a.sin()));
-            }
-            poly(&pts)
-        }
-        DecorShape::Callout => {
-            let bh = h * 0.8;
-            poly(&[
-                (x, y),
-                (x + w, y),
-                (x + w, y + bh),
-                (x + w * 0.35, y + bh),
-                (x + w * 0.18, y + h),
-                (x + w * 0.2, y + bh),
-                (x, y + bh),
-            ])
-        }
-        _ => build_rounded_rect(rect, radius_pt),
-    }
+    let ops = build_decor_shape_ops(rect, shape, radius_pt);
+    path_ops_to_krilla(&ops, 0.0, 0.0, 1.0, 1.0)
 }

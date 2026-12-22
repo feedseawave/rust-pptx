@@ -1,7 +1,9 @@
 mod common;
 
 use rust_pptx::assets::{AssetStore, decode_to_pixmap, encode_pixmap_png, load_asset_from_bytes};
-use rust_pptx::export_pptx::{ExportOptions, export_pptx_to_bytes, export_pptx_to_bytes_with_assets};
+use rust_pptx::export_pptx::{
+    ExportOptions, export_pptx_to_bytes, export_pptx_to_bytes_with_assets,
+};
 use rust_pptx::ir::{
     Anchor, BoxStyle, BulletItem, BulletMarker, Canvas, ChartData, ChartKind, ChartSeries,
     ContainerLayout, Deck, DeckConstraints, DeckMeta, DecorRole, DecorShape, Dim, Edges, Fill,
@@ -127,7 +129,8 @@ fn security_zip_slip_and_zip_bomb_and_dtd_rejected() {
     let mut cur = Cursor::new(Vec::new());
     {
         let mut zw = ZipWriter::new(&mut cur);
-        zw.start_file("../escaped.txt", SimpleFileOptions::default()).unwrap();
+        zw.start_file("../escaped.txt", SimpleFileOptions::default())
+            .unwrap();
         zw.write_all(b"pwned").unwrap();
         zw.finish().unwrap();
     }
@@ -157,7 +160,10 @@ fn security_urls_assets_nan_and_xml_control_chars() {
         "https://evil.com\nheader",
         "",
     ] {
-        assert!(validate_hyperlink_url(bad).is_err(), "should reject '{bad}'");
+        assert!(
+            validate_hyperlink_url(bad).is_err(),
+            "should reject '{bad}'"
+        );
     }
 
     // Asset sandbox & SSRF rejection.
@@ -228,8 +234,14 @@ fn rich_deck_roundtrip_charts_images_dedup_merged_table_and_notes() {
                     gradient: GradientSpec {
                         angle_deg: 135.0,
                         stops: vec![
-                            GradientStop { pos: 0.0, color: HexColor::from("#0F172A") },
-                            GradientStop { pos: 1.0, color: HexColor::from("#1E3A8A") },
+                            GradientStop {
+                                pos: 0.0,
+                                color: HexColor::from("#0F172A"),
+                            },
+                            GradientStop {
+                                pos: 1.0,
+                                color: HexColor::from("#1E3A8A"),
+                            },
                         ],
                     },
                 })),
@@ -508,16 +520,20 @@ fn rich_deck_roundtrip_charts_images_dedup_merged_table_and_notes() {
     let loaded = read_pptx_bytes(&bytes, Some(&mut measurer)).unwrap();
     assert_eq!(loaded.inventory.slide_count, 2);
     assert_eq!(loaded.inventory.media_parts.len(), 2);
-    assert!(loaded.inventory.slides[0]
-        .notes
-        .as_deref()
-        .unwrap()
-        .contains("slide 1"));
-    assert!(!loaded.inventory.slides[0]
-        .notes
-        .as_deref()
-        .unwrap()
-        .contains('\x07'));
+    assert!(
+        loaded.inventory.slides[0]
+            .notes
+            .as_deref()
+            .unwrap()
+            .contains("slide 1")
+    );
+    assert!(
+        !loaded.inventory.slides[0]
+            .notes
+            .as_deref()
+            .unwrap()
+            .contains('\x07')
+    );
     assert_eq!(loaded.inventory.slides[1].charts.len(), 1);
     assert_eq!(loaded.inventory.slides[1].charts[0].series.len(), 2);
     assert_eq!(loaded.inventory.slides[1].tables.len(), 1);
@@ -530,7 +546,10 @@ fn rich_deck_roundtrip_charts_images_dedup_merged_table_and_notes() {
     // Verify xml:space="preserve" emitted on "Hello ".
     let mut z = ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let mut s1 = String::new();
-    z.by_name("ppt/slides/slide1.xml").unwrap().read_to_string(&mut s1).unwrap();
+    z.by_name("ppt/slides/slide1.xml")
+        .unwrap()
+        .read_to_string(&mut s1)
+        .unwrap();
     assert!(s1.contains("xml:space=\"preserve\""));
     assert!(s1.contains("a:gradFill"));
     assert!(s1.contains("a:outerShdw"));
@@ -539,7 +558,10 @@ fn rich_deck_roundtrip_charts_images_dedup_merged_table_and_notes() {
 
     // Verify merged cells in slide2.xml.
     let mut s2 = String::new();
-    z.by_name("ppt/slides/slide2.xml").unwrap().read_to_string(&mut s2).unwrap();
+    z.by_name("ppt/slides/slide2.xml")
+        .unwrap()
+        .read_to_string(&mut s2)
+        .unwrap();
     assert!(s2.contains("rowSpan=\"2\""));
     assert!(s2.contains("gridSpan=\"2\""));
     assert!(s2.contains("vMerge=\"1\""));
@@ -605,7 +627,10 @@ fn rich_deck_roundtrip_charts_images_dedup_merged_table_and_notes() {
     )
     .unwrap();
     let mut iz = ZipArchive::new(Cursor::new(&inline_bytes)).unwrap();
-    assert!(iz.by_name("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx").is_err());
+    assert!(
+        iz.by_name("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
+            .is_err()
+    );
     let mut ic1 = String::new();
     iz.by_name("ppt/charts/chart1.xml")
         .unwrap()
@@ -618,12 +643,22 @@ fn rich_deck_roundtrip_charts_images_dedup_merged_table_and_notes() {
     let (dup_bytes, _) = rearrange_pptx_bytes(&bytes, &[1, 0, 1], false).unwrap();
     let dup_v = validate_pptx_bytes(&dup_bytes).unwrap();
     assert!(dup_v.valid, "dup errors: {:?}", dup_v.errors);
-    assert!(dup_v.warnings.is_empty(), "dup warnings: {:?}", dup_v.warnings);
+    assert!(
+        dup_v.warnings.is_empty(),
+        "dup warnings: {:?}",
+        dup_v.warnings
+    );
     let mut dz = ZipArchive::new(Cursor::new(&dup_bytes)).unwrap();
     assert!(dz.by_name("ppt/charts/chart1.xml").is_ok());
     assert!(dz.by_name("ppt/charts/chart2.xml").is_ok());
-    assert!(dz.by_name("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx").is_ok());
-    assert!(dz.by_name("ppt/embeddings/Microsoft_Excel_Worksheet2.xlsx").is_ok());
+    assert!(
+        dz.by_name("ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx")
+            .is_ok()
+    );
+    assert!(
+        dz.by_name("ppt/embeddings/Microsoft_Excel_Worksheet2.xlsx")
+            .is_ok()
+    );
     let mut c2_rels = String::new();
     dz.by_name("ppt/charts/_rels/chart2.xml.rels")
         .unwrap()
@@ -656,7 +691,10 @@ fn rich_deck_roundtrip_charts_images_dedup_merged_table_and_notes() {
     let bad_xv = validate_pptx_bytes(&bad_xlsx.into_inner()).unwrap();
     assert!(!bad_xv.valid);
     assert!(
-        bad_xv.errors.iter().any(|e| e.contains("embedded workbook")),
+        bad_xv
+            .errors
+            .iter()
+            .any(|e| e.contains("embedded workbook")),
         "expected shared embedded workbook error, got: {:?}",
         bad_xv.errors
     );
@@ -685,7 +723,11 @@ fn package_ops_unpack_pack_clean_rearrange_add_slide_and_replace() {
     let (re_bytes, re_clean) = rearrange_pptx_bytes(&base_bytes, &[1, 0, 1], false).unwrap();
     let re_val = validate_pptx_bytes(&re_bytes).unwrap();
     assert!(re_val.valid, "rearrange errors: {:?}", re_val.errors);
-    assert!(re_val.warnings.is_empty(), "rearrange warnings: {:?}", re_val.warnings);
+    assert!(
+        re_val.warnings.is_empty(),
+        "rearrange warnings: {:?}",
+        re_val.warnings
+    );
     assert_eq!(re_val.slide_count, 3);
     assert_eq!(re_clean.removed_parts.len(), 0);
 
@@ -704,7 +746,13 @@ fn package_ops_unpack_pack_clean_rearrange_add_slide_and_replace() {
 
     // 3. AddSlide from layout & duplicate.
     let added = td.join("added.pptx");
-    add_slide_pptx(&repacked, &added, AddSlideSource::Layout("Blank".into()), Some(1)).unwrap();
+    add_slide_pptx(
+        &repacked,
+        &added,
+        AddSlideSource::Layout("Blank".into()),
+        Some(1),
+    )
+    .unwrap();
     let added_val = validate_pptx_bytes(&fs::read(&added).unwrap()).unwrap();
     assert!(added_val.valid, "{:?}", added_val.errors);
     assert_eq!(added_val.slide_count, 4);
@@ -742,7 +790,11 @@ fn package_ops_unpack_pack_clean_rearrange_add_slide_and_replace() {
     }
     let (cleaned, crep) = clean_pptx_bytes(&dirty.into_inner()).unwrap();
     assert_eq!(crep.deduplicated_media, 1);
-    assert!(crep.removed_parts.iter().any(|p| p == "ppt/media/orphan.png"));
+    assert!(
+        crep.removed_parts
+            .iter()
+            .any(|p| p == "ppt/media/orphan.png")
+    );
     assert!(crep.removed_parts.iter().any(|p| p == "ppt/media/dup2.png"));
     let mut cz = ZipArchive::new(Cursor::new(cleaned)).unwrap();
     assert!(cz.by_name("ppt/media/dup1.png").is_ok());
@@ -779,7 +831,14 @@ fn package_ops_unpack_pack_clean_rearrange_add_slide_and_replace() {
     let mut shapes = BTreeMap::new();
     shapes.insert("slide-1".into(), s1_shapes);
 
-    let (rep_bytes, rrep) = replace_pptx_bytes(&tpl.into_inner(), &ReplaceSpec { variables: vars, shapes }).unwrap();
+    let (rep_bytes, rrep) = replace_pptx_bytes(
+        &tpl.into_inner(),
+        &ReplaceSpec {
+            variables: vars,
+            shapes,
+        },
+    )
+    .unwrap();
     assert_eq!(rrep.variable_replacements, 1);
     assert_eq!(rrep.shape_replacements, 1);
     let rep_loaded = read_pptx_bytes(&rep_bytes, None).unwrap();
@@ -876,8 +935,12 @@ fn fix_pptx_resolves_overlapping_and_overflowing_shapes_in_place() {
     let res = layout_deck(&broken_deck, &mut measurer).unwrap();
     let (broken_bytes, _) = export_pptx_to_bytes(&res, &ExportOptions::default()).unwrap();
 
-    let (fixed_bytes, frep) = fix_pptx_bytes(&broken_bytes, &mut measurer, &FixOptions::default()).unwrap();
-    assert!(frep.before.summary.error_count >= 2, "expected overflow + overlap before fix");
+    let (fixed_bytes, frep) =
+        fix_pptx_bytes(&broken_bytes, &mut measurer, &FixOptions::default()).unwrap();
+    assert!(
+        frep.before.summary.error_count >= 2,
+        "expected overflow + overlap before fix"
+    );
     assert_eq!(
         frep.after.summary.error_count, 0,
         "expected 0 errors after fix, remaining: {:?}",
@@ -889,7 +952,10 @@ fn fix_pptx_resolves_overlapping_and_overflowing_shapes_in_place() {
     // Verify proportional spcPct was normalized to exact spcPts on modified shape.
     let mut z = ZipArchive::new(Cursor::new(fixed_bytes)).unwrap();
     let mut s1 = String::new();
-    z.by_name("ppt/slides/slide1.xml").unwrap().read_to_string(&mut s1).unwrap();
+    z.by_name("ppt/slides/slide1.xml")
+        .unwrap()
+        .read_to_string(&mut s1)
+        .unwrap();
     assert!(s1.contains("<a:spcPts val="));
 }
 
@@ -1101,7 +1167,9 @@ fn rich_runs_contrast_tiny_run_and_notes_master_structure() {
 #[test]
 fn dark_slide_hyperlink_override_and_consistent_fix_defaults() {
     use rust_pptx::critique::{IssueDetail, critique_resolved};
-    use rust_pptx::ir::{DEFAULT_MIN_CAPTION_FONT_PT, DEFAULT_MIN_FONT_PT, TextStyleOverride, Theme};
+    use rust_pptx::ir::{
+        DEFAULT_MIN_CAPTION_FONT_PT, DEFAULT_MIN_FONT_PT, TextStyleOverride, Theme,
+    };
 
     // 1. Default FixOptions must match DeckConstraints defaults.
     let fopts = FixOptions::default();
@@ -1219,18 +1287,26 @@ fn dark_slide_hyperlink_override_and_consistent_fix_defaults() {
     let (bytes, _) = export_pptx_to_bytes(&resolved, &ExportOptions::default()).unwrap();
     let mut z = ZipArchive::new(Cursor::new(&bytes)).unwrap();
     let mut s1 = String::new();
-    z.by_name("ppt/slides/slide1.xml").unwrap().read_to_string(&mut s1).unwrap();
+    z.by_name("ppt/slides/slide1.xml")
+        .unwrap()
+        .read_to_string(&mut s1)
+        .unwrap();
     assert!(s1.contains("a:overrideClrMapping"));
     assert!(s1.contains(r#"hlink="lt2""#));
     assert!(s1.contains(r#"folHlink="lt1""#));
 
     let mut s2 = String::new();
-    z.by_name("ppt/slides/slide2.xml").unwrap().read_to_string(&mut s2).unwrap();
+    z.by_name("ppt/slides/slide2.xml")
+        .unwrap()
+        .read_to_string(&mut s2)
+        .unwrap();
     assert!(s2.contains("a:masterClrMapping"));
 
     // 3. Round-trip footnote role + default fix -> 0 FONT_TOO_SMALL under default critique constraints.
     let loaded = read_pptx_bytes(&bytes, Some(&mut measurer)).unwrap();
-    let fn_node = loaded.resolved.slides[2].find_node("s3-tiny-footnote").unwrap();
+    let fn_node = loaded.resolved.slides[2]
+        .find_node("s3-tiny-footnote")
+        .unwrap();
     assert_eq!(fn_node.text_slots[0].role, "footnote");
     let (fixed, _) = fix_pptx_bytes(&bytes, &mut measurer, &FixOptions::default()).unwrap();
     let reloaded = read_pptx_bytes(&fixed, Some(&mut measurer)).unwrap();
@@ -1242,7 +1318,9 @@ fn dark_slide_hyperlink_override_and_consistent_fix_defaults() {
         &reloaded.resolved,
     );
     assert!(
-        !rep.issues.iter().any(|i| matches!(i.detail, IssueDetail::FontTooSmall { .. })),
+        !rep.issues
+            .iter()
+            .any(|i| matches!(i.detail, IssueDetail::FontTooSmall { .. })),
         "default fix + default critique must agree with 0 FONT_TOO_SMALL: {:?}",
         rep.issues
     );

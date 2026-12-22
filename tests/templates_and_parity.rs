@@ -6,6 +6,7 @@ use rust_pptx::export_pptx::{ExportOptions, export_pptx_to_bytes_with_assets};
 use rust_pptx::layout::LayoutOptions;
 use rust_pptx::mcp::{McpConfig, handle_json_line_with_config};
 use rust_pptx::measure::{CosmicMeasurer, FontConfig};
+use rust_pptx::ooxml_edit::pptx_edit_plan_json_schema;
 use rust_pptx::ooxml_ops::validate_pptx_bytes;
 use rust_pptx::pipeline::{LoopOptions, run_pipeline_with_assets};
 use rust_pptx::templates::{TemplateError, build_template, list_templates};
@@ -38,11 +39,21 @@ fn mounted_measurer() -> Option<CosmicMeasurer> {
 fn committed_json_schemas_match_generated_schemas_zero_drift() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("schemas");
     let expected = [
-        ("layout-ir.schema.json", serde_json::to_string_pretty(&layout_ir_json_schema()).unwrap()),
-        ("figure.schema.json", serde_json::to_string_pretty(&figure_json_schema()).unwrap()),
+        (
+            "layout-ir.schema.json",
+            serde_json::to_string_pretty(&layout_ir_json_schema()).unwrap(),
+        ),
+        (
+            "figure.schema.json",
+            serde_json::to_string_pretty(&figure_json_schema()).unwrap(),
+        ),
         (
             "critique-report.schema.json",
             serde_json::to_string_pretty(&critique_json_schema()).unwrap(),
+        ),
+        (
+            "pptx-edit-plan.schema.json",
+            serde_json::to_string_pretty(&pptx_edit_plan_json_schema()).unwrap(),
         ),
     ];
     for (file, generated) in expected {
@@ -121,7 +132,11 @@ fn pptx_visual_parity_patterns_smooth_errbars_annotations_and_templates() {
         },
     )
     .unwrap();
-    assert_eq!(res.report.summary.error_count, 0, "issues: {:?}", res.report.issues);
+    assert_eq!(
+        res.report.summary.error_count, 0,
+        "issues: {:?}",
+        res.report.issues
+    );
     assert!(
         res.report.missing_glyphs.is_empty(),
         "missing glyphs: {:?}",
@@ -140,30 +155,51 @@ fn pptx_visual_parity_patterns_smooth_errbars_annotations_and_templates() {
         .unwrap()
         .read_to_string(&mut slide1)
         .unwrap();
-    assert!(slide1.contains("hero-chart-ann-band-"), "missing forecast band overlay in PPTX");
-    assert!(slide1.contains("hero-chart-ann-line-"), "missing ceiling threshold line overlay in PPTX");
+    assert!(
+        slide1.contains("hero-chart-ann-band-"),
+        "missing forecast band overlay in PPTX"
+    );
+    assert!(
+        slide1.contains("hero-chart-ann-line-"),
+        "missing ceiling threshold line overlay in PPTX"
+    );
 
     let mut chart1 = String::new();
     zip.by_name("ppt/charts/chart1.xml")
         .unwrap()
         .read_to_string(&mut chart1)
         .unwrap();
-    assert!(chart1.contains("<c:smooth val=\"1\"/>"), "missing smooth spline flag in chart1.xml");
-    assert!(chart1.contains("<a:prstDash val=\"dash\"/>"), "missing dashed line style in chart1.xml");
-    assert!(chart1.contains("<c:errBars>"), "missing custom error bars in chart1.xml");
+    assert!(
+        chart1.contains("<c:smooth val=\"1\"/>"),
+        "missing smooth spline flag in chart1.xml"
+    );
+    assert!(
+        chart1.contains("<a:prstDash val=\"dash\"/>"),
+        "missing dashed line style in chart1.xml"
+    );
+    assert!(
+        chart1.contains("<c:errBars>"),
+        "missing custom error bars in chart1.xml"
+    );
 
     assert!(
         chart1.contains("<c:manualLayout>"),
         "missing plotArea manualLayout aligning PowerPoint chart with annotation overlays"
     );
-    assert!(chart1.contains("<c:txPr>"), "missing theme-aware chart text properties");
+    assert!(
+        chart1.contains("<c:txPr>"),
+        "missing theme-aware chart text properties"
+    );
 
     let mut chart2 = String::new();
     zip.by_name("ppt/charts/chart2.xml")
         .unwrap()
         .read_to_string(&mut chart2)
         .unwrap();
-    assert!(chart2.contains("<c:barDir val=\"bar\"/>"), "expected horizontal barDir=bar");
+    assert!(
+        chart2.contains("<c:barDir val=\"bar\"/>"),
+        "expected horizontal barDir=bar"
+    );
     assert!(
         chart2.contains("<c:orientation val=\"maxMin\"/>"),
         "expected reversed category axis on HorizontalBar"
@@ -197,7 +233,11 @@ fn pptx_visual_parity_patterns_smooth_errbars_annotations_and_templates() {
             },
         )
         .unwrap();
-        assert_eq!(r2.report.summary.error_count, 0, "{tpl_id} errors: {:?}", r2.report.issues);
+        assert_eq!(
+            r2.report.summary.error_count, 0,
+            "{tpl_id} errors: {:?}",
+            r2.report.issues
+        );
         let (bytes, _) =
             export_pptx_to_bytes_with_assets(&r2.resolved, &a2, &ExportOptions::default()).unwrap();
         let v2 = validate_pptx_bytes(&bytes).unwrap();
@@ -256,10 +296,14 @@ fn cli_and_mcp_template_tools_end_to_end() {
     for fp in &font_paths {
         cmd.arg("--font-dir").arg(fp);
     }
-    cmd.arg("--svg").arg(td.join("tpl.svg"))
-        .arg("--png").arg(td.join("tpl.png"))
-        .arg("--pdf").arg(td.join("tpl.pdf"))
-        .arg("--pptx").arg(td.join("tpl.pptx"));
+    cmd.arg("--svg")
+        .arg(td.join("tpl.svg"))
+        .arg("--png")
+        .arg(td.join("tpl.png"))
+        .arg("--pdf")
+        .arg(td.join("tpl.pdf"))
+        .arg("--pptx")
+        .arg(td.join("tpl.pptx"));
     let st = cmd.status().unwrap();
     assert!(st.success(), "CLI template build failed");
     assert!(td.join("tpl.svg").exists());

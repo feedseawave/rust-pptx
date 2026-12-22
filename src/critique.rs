@@ -40,7 +40,9 @@ pub struct SlideMetrics {
     pub warning_count: usize,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
     Error,
@@ -191,20 +193,32 @@ pub fn critique_score(report: &CritiqueReport) -> f64 {
     for issue in &report.issues {
         match &issue.detail {
             IssueDetail::TextOverflow { overflow_pt, .. } => score += (*overflow_pt as f64) * 5.0,
-            IssueDetail::ElementOverlap { overlap_area_pt2, .. } => {
+            IssueDetail::ElementOverlap {
+                overlap_area_pt2, ..
+            } => {
                 score += (*overlap_area_pt2 as f64) * 0.05;
             }
             IssueDetail::ClippedSlide { clip_pt, .. } => score += (*clip_pt as f64) * 4.0,
-            IssueDetail::FontTooSmall { actual_pt, min_pt, .. } => {
+            IssueDetail::FontTooSmall {
+                actual_pt, min_pt, ..
+            } => {
                 score += ((min_pt - actual_pt).max(0.0) as f64) * 20.0;
             }
-            IssueDetail::LowContrast { ratio, min_ratio, .. } => {
+            IssueDetail::LowContrast {
+                ratio, min_ratio, ..
+            } => {
                 score += ((min_ratio - ratio).max(0.0) as f64) * 30.0;
             }
-            IssueDetail::DensityTooHigh { coverage_pct, target_range, .. } => {
+            IssueDetail::DensityTooHigh {
+                coverage_pct,
+                target_range,
+                ..
+            } => {
                 score += ((coverage_pct - target_range[1]).max(0.0) as f64) * 5.0;
             }
-            IssueDetail::LabelOverlap { overlap_area_pt2, .. } => {
+            IssueDetail::LabelOverlap {
+                overlap_area_pt2, ..
+            } => {
                 score += (*overlap_area_pt2 as f64) * 0.25 + 50.0;
             }
             IssueDetail::ArrowCrossing { .. } => {
@@ -450,7 +464,9 @@ pub fn critique_slide_with(
                         worst_ratio,
                         min_ratio
                     ),
-                    suggestion: Some(format!("Change text color to {suggested} for >= {min_ratio:.1}:1 contrast.")),
+                    suggestion: Some(format!(
+                        "Change text color to {suggested} for >= {min_ratio:.1}:1 contrast."
+                    )),
                     detail: IssueDetail::LowContrast {
                         fg: worst_fg.to_hex(),
                         bg: worst_bg.to_hex(),
@@ -508,7 +524,11 @@ pub fn critique_slide_with(
                     (SlideEdge::Left, canvas_rect.x - node.rect.x, 0),
                     (SlideEdge::Right, node.rect.right() - canvas_rect.right(), 1),
                     (SlideEdge::Top, canvas_rect.y - node.rect.y, 2),
-                    (SlideEdge::Bottom, node.rect.bottom() - canvas_rect.bottom(), 3),
+                    (
+                        SlideEdge::Bottom,
+                        node.rect.bottom() - canvas_rect.bottom(),
+                        3,
+                    ),
                 ];
                 for (edge, clip, slot_i) in checks {
                     if clip > c.clip_tolerance_pt {
@@ -522,7 +542,11 @@ pub fn critique_slide_with(
                                 "Node '{}' clips past the {:?} canvas edge by {:.1} pt",
                                 node.id, edge, clip
                             ),
-                            suggestion: Some(format!("Move '{}' inward by {:.0} pt.", node.id, clip.ceil())),
+                            suggestion: Some(format!(
+                                "Move '{}' inward by {:.0} pt.",
+                                node.id,
+                                clip.ceil()
+                            )),
                             detail: IssueDetail::ClippedSlide {
                                 edge,
                                 clip_pt: round2(clip),
@@ -538,7 +562,11 @@ pub fn critique_slide_with(
                     (SlideEdge::Left, safe_rect.x - node.rect.x, 0),
                     (SlideEdge::Right, node.rect.right() - safe_rect.right(), 1),
                     (SlideEdge::Top, safe_rect.y - node.rect.y, 2),
-                    (SlideEdge::Bottom, node.rect.bottom() - safe_rect.bottom(), 3),
+                    (
+                        SlideEdge::Bottom,
+                        node.rect.bottom() - safe_rect.bottom(),
+                        3,
+                    ),
                 ];
                 for (edge, clip, slot_i) in checks {
                     if !canvas_clipped_edges[slot_i] && clip > c.clip_tolerance_pt {
@@ -579,11 +607,7 @@ pub fn critique_slide_with(
             if a.is_ancestor_of(b) || b.is_ancestor_of(a) {
                 continue;
             }
-            let box_inter_area = a
-                .rect
-                .intersect(&b.rect)
-                .map(|r| r.area())
-                .unwrap_or(0.0);
+            let box_inter_area = a.rect.intersect(&b.rect).map(|r| r.area()).unwrap_or(0.0);
             if let Some(inter) = a.visual_rect.intersect(&b.visual_rect) {
                 let area = inter.area();
                 if area > c.overlap_tolerance_pt2 {
@@ -855,8 +879,14 @@ pub fn critique_slide_with(
         }
 
         // 5b. Connector piercing an unrelated intermediate foreground node.
-        let from_anc = slide.find_node(&ca.from_node).map(|n| n.ancestors.as_slice()).unwrap_or(&[]);
-        let to_anc = slide.find_node(&ca.to_node).map(|n| n.ancestors.as_slice()).unwrap_or(&[]);
+        let from_anc = slide
+            .find_node(&ca.from_node)
+            .map(|n| n.ancestors.as_slice())
+            .unwrap_or(&[]);
+        let to_anc = slide
+            .find_node(&ca.to_node)
+            .map(|n| n.ancestors.as_slice())
+            .unwrap_or(&[]);
         for node in &slide.nodes {
             if !participates_in_overlap(node)
                 || node.id == ca.from_node
@@ -947,9 +977,8 @@ pub fn critique_slide_with(
             || (ink.right() - node.rect.right()) > 0.5
             || (node.rect.y - ink.y) > 0.5
             || (ink.bottom() - node.rect.bottom()) > 0.5;
-        let is_vector_artboard = !slide.connectors.is_empty()
-            || canvas.preset.is_some()
-            || canvas.auto_height;
+        let is_vector_artboard =
+            !slide.connectors.is_empty() || canvas.preset.is_some() || canvas.auto_height;
         if extra_ink_beyond_box || is_vector_artboard {
             ink_entries.push((node.id.clone(), ink, false));
         }
@@ -1010,8 +1039,14 @@ pub fn critique_slide_with(
             .then_with(|| a.detail.code_str().cmp(b.detail.code_str()))
     });
 
-    let err_cnt = issues.iter().filter(|i| i.severity == Severity::Error).count();
-    let warn_cnt = issues.iter().filter(|i| i.severity == Severity::Warning).count();
+    let err_cnt = issues
+        .iter()
+        .filter(|i| i.severity == Severity::Error)
+        .count();
+    let warn_cnt = issues
+        .iter()
+        .filter(|i| i.severity == Severity::Warning)
+        .count();
 
     let metrics = SlideMetrics {
         slide_id: slide.id.clone(),
@@ -1048,7 +1083,12 @@ fn sample_backgrounds_at(
 ) -> Vec<Rgba> {
     let mut bgs = slide.background.sample_colors();
     if bgs.is_empty() {
-        bgs.push(Rgba { r: 255, g: 255, b: 255, a: 255 });
+        bgs.push(Rgba {
+            r: 255,
+            g: 255,
+            b: 255,
+            a: 255,
+        });
     }
     let limit = node_paint_idx.min(slide.nodes.len().saturating_sub(1));
     for lower in &slide.nodes[..=limit] {
@@ -1085,8 +1125,18 @@ fn sample_backgrounds_at(
 }
 
 pub fn pick_accessible_fg(bg: Rgba) -> &'static str {
-    let dark = Rgba { r: 15, g: 23, b: 42, a: 255 };
-    let light = Rgba { r: 255, g: 255, b: 255, a: 255 };
+    let dark = Rgba {
+        r: 15,
+        g: 23,
+        b: 42,
+        a: 255,
+    };
+    let light = Rgba {
+        r: 255,
+        g: 255,
+        b: 255,
+        a: 255,
+    };
     if dark.contrast_ratio(bg) >= light.contrast_ratio(bg) {
         "#0F172A"
     } else {

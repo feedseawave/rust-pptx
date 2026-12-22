@@ -37,8 +37,13 @@ pub(crate) fn parse_preset_geom(sp_pr: XmlNode<'_, '_>, rect: Rect) -> (DecorSha
             },
             0.0,
         ),
-        "roundRect" | "snip1Rect" | "snip2SameRect" | "round1Rect" | "round2SameRect"
-        | "flowChartAlternateProcess" | "flowChartTerminator" => {
+        "roundRect"
+        | "snip1Rect"
+        | "snip2SameRect"
+        | "round1Rect"
+        | "round2SameRect"
+        | "flowChartAlternateProcess"
+        | "flowChartTerminator" => {
             let adj = pg
                 .descendants()
                 .find(|n| n.tag_name().name() == "gd" && n.attribute("name") == Some("adj"))
@@ -60,7 +65,9 @@ pub(crate) fn parse_custom_geom(
     shape_w_pt: f64,
     shape_h_pt: f64,
 ) -> Option<CustomPath> {
-    let cg = sp_pr.children().find(|n| n.tag_name().name() == "custGeom")?;
+    let cg = sp_pr
+        .children()
+        .find(|n| n.tag_name().name() == "custGeom")?;
     let path_lst = cg.children().find(|n| n.tag_name().name() == "pathLst")?;
 
     let w_emu = (shape_w_pt.abs() * 12_700.0).max(1.0);
@@ -380,7 +387,11 @@ fn eval_guide_formula(fmla: &str, guides: &HashMap<String, f64>) -> Option<f64> 
         }
         "*/" => {
             let (x, y, z) = (a()?, a()?, a()?);
-            if z.abs() < 1e-12 { None } else { Some(x * y / z) }
+            if z.abs() < 1e-12 {
+                None
+            } else {
+                Some(x * y / z)
+            }
         }
         "+/" => {
             let (x, y, z) = (a()?, a()?, a()?);

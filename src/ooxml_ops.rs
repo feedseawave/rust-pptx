@@ -1,7 +1,5 @@
 use crate::assets::{optimize_raw_media_bytes, sha256_hex};
-use crate::critique::{
-    CritiqueReport, IssueDetail, SlideEdge, critique_resolved, critique_score,
-};
+use crate::critique::{CritiqueReport, IssueDetail, SlideEdge, critique_resolved, critique_score};
 use crate::export_pptx::{inspect_max_slide_id, inspect_presentation_rels, max_numbered_part};
 use crate::ir::{DEFAULT_MIN_CAPTION_FONT_PT, DEFAULT_MIN_FONT_PT, DeckConstraints, pt_to_emu};
 use crate::measure::TextMeasurer;
@@ -31,12 +29,10 @@ const REL_LAYOUT: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout";
 const REL_NOTES: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide";
-const REL_CHART: &str =
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
+const REL_CHART: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
 const REL_PACKAGE: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/package";
-const CT_SLIDE: &str =
-    "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
+const CT_SLIDE: &str = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 const CT_NOTES: &str =
     "application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml";
 const CT_CHART: &str = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
@@ -126,7 +122,10 @@ fn renumber_cloned_comments_xml(
                 let mut attrs: Vec<(String, String)> = Vec::new();
                 for a in e.attributes().flatten() {
                     let k = a.key.as_ref().to_string();
-                    let v = a.normalized_value(XmlVersion::Implicit1_0).unwrap_or_default().into_owned();
+                    let v = a
+                        .normalized_value(XmlVersion::Implicit1_0)
+                        .unwrap_or_default()
+                        .into_owned();
                     if k == "authorId" {
                         aid = v.parse::<u32>().ok();
                     } else if k == "idx" {
@@ -149,7 +148,11 @@ fn renumber_cloned_comments_xml(
                             ne.push_attribute((k.as_str(), v.as_str()));
                         }
                     }
-                    writer.write_event(if is_empty { Event::Empty(ne) } else { Event::Start(ne) })?;
+                    writer.write_event(if is_empty {
+                        Event::Empty(ne)
+                    } else {
+                        Event::Start(ne)
+                    })?;
                 } else {
                     writer.write_event(ev)?;
                 }
@@ -163,7 +166,10 @@ fn renumber_cloned_comments_xml(
                 let mut attrs: Vec<(String, String)> = Vec::new();
                 for a in e.attributes().flatten() {
                     let k = a.key.as_ref().to_string();
-                    let v = a.normalized_value(XmlVersion::Implicit1_0).unwrap_or_default().into_owned();
+                    let v = a
+                        .normalized_value(XmlVersion::Implicit1_0)
+                        .unwrap_or_default()
+                        .into_owned();
                     if k == "parentAuthorId" {
                         paid = v.parse::<u32>().ok();
                     } else if k == "parentIdx" {
@@ -183,7 +189,11 @@ fn renumber_cloned_comments_xml(
                             ne.push_attribute((k.as_str(), v.as_str()));
                         }
                     }
-                    writer.write_event(if is_empty { Event::Empty(ne) } else { Event::Start(ne) })?;
+                    writer.write_event(if is_empty {
+                        Event::Empty(ne)
+                    } else {
+                        Event::Start(ne)
+                    })?;
                 } else {
                     writer.write_event(ev)?;
                 }
@@ -214,7 +224,10 @@ fn rewrite_comment_authors_last_idx(
                 let mut attrs: Vec<(String, String)> = Vec::new();
                 for a in e.attributes().flatten() {
                     let k = a.key.as_ref().to_string();
-                    let v = a.normalized_value(XmlVersion::Implicit1_0).unwrap_or_default().into_owned();
+                    let v = a
+                        .normalized_value(XmlVersion::Implicit1_0)
+                        .unwrap_or_default()
+                        .into_owned();
                     if k == "id" {
                         id = v.parse::<u32>().ok();
                     }
@@ -237,7 +250,11 @@ fn rewrite_comment_authors_last_idx(
                     if !saw_last {
                         ne.push_attribute(("lastIdx", ls.as_str()));
                     }
-                    writer.write_event(if is_empty { Event::Empty(ne) } else { Event::Start(ne) })?;
+                    writer.write_event(if is_empty {
+                        Event::Empty(ne)
+                    } else {
+                        Event::Start(ne)
+                    })?;
                 } else {
                     writer.write_event(ev)?;
                 }
@@ -256,7 +273,8 @@ fn lookup_content_type_overrides(ct_xml: &str) -> HashMap<String, String> {
     };
     for node in doc.descendants() {
         if node.tag_name().name() == "Override"
-            && let (Some(pn), Some(ct)) = (node.attribute("PartName"), node.attribute("ContentType"))
+            && let (Some(pn), Some(ct)) =
+                (node.attribute("PartName"), node.attribute("ContentType"))
         {
             map.insert(pn.trim_start_matches('/').to_string(), ct.to_string());
         }
@@ -637,7 +655,8 @@ pub fn validate_pptx_bytes(bytes: &[u8]) -> Result<ValidationReport, OpsError> {
                         let mut seen_ids = HashSet::new();
                         for r in &rels {
                             if !seen_ids.insert(r.id.clone()) {
-                                errors.push(format!("{name}: duplicate Relationship Id '{}'", r.id));
+                                errors
+                                    .push(format!("{name}: duplicate Relationship Id '{}'", r.id));
                             }
                             if !r.external {
                                 match resolve_opc_target(&owner, &r.target) {
@@ -661,10 +680,7 @@ pub fn validate_pptx_bytes(bytes: &[u8]) -> Result<ValidationReport, OpsError> {
                 && let Ok(doc) = parse_doc(&xml, name)
             {
                 let mut seen_cnv = HashSet::new();
-                for n in doc
-                    .descendants()
-                    .filter(|n| n.tag_name().name() == "cNvPr")
-                {
+                for n in doc.descendants().filter(|n| n.tag_name().name() == "cNvPr") {
                     if let Some(id) = n.attribute("id")
                         && !seen_cnv.insert(id.to_string())
                     {
@@ -672,7 +688,9 @@ pub fn validate_pptx_bytes(bytes: &[u8]) -> Result<ValidationReport, OpsError> {
                     }
                 }
             }
-        } else if let Err(e) = read_zip_entry_bounded(&mut archive, name, MAX_ZIP_ENTRY_BYTES, &mut budget) {
+        } else if let Err(e) =
+            read_zip_entry_bounded(&mut archive, name, MAX_ZIP_ENTRY_BYTES, &mut budget)
+        {
             errors.push(format!("{name}: {e}"));
         }
     }
@@ -680,7 +698,11 @@ pub fn validate_pptx_bytes(bytes: &[u8]) -> Result<ValidationReport, OpsError> {
     // Check presentation.xml invariants.
     let mut slide_count = 0usize;
     if part_set.contains("ppt/presentation.xml")
-        && let Ok(pxml) = read_zip_xml(&mut archive, "ppt/presentation.xml", &mut ZipBudget::standard())
+        && let Ok(pxml) = read_zip_xml(
+            &mut archive,
+            "ppt/presentation.xml",
+            &mut ZipBudget::standard(),
+        )
         && let Ok(pdoc) = parse_doc(&pxml, "ppt/presentation.xml")
     {
         if !pdoc.descendants().any(|n| n.tag_name().name() == "sldSz") {
@@ -896,7 +918,8 @@ pub fn clean_pptx_bytes_with_options(
         .collect();
     sorted_media.sort();
     for m in &sorted_media {
-        if let Ok(data) = read_zip_entry_bounded(&mut archive, m, MAX_ZIP_ENTRY_BYTES, &mut budget) {
+        if let Ok(data) = read_zip_entry_bounded(&mut archive, m, MAX_ZIP_ENTRY_BYTES, &mut budget)
+        {
             let hash = sha256_hex(&data);
             if let Some(canon) = canonical_by_hash.get(&hash) {
                 media_remap.insert((*m).clone(), canon.clone());
@@ -924,15 +947,15 @@ pub fn clean_pptx_bytes_with_options(
             if media_remap.contains_key(*m) {
                 continue;
             }
-            let Ok(data) =
-                read_zip_entry_bounded(&mut archive, m, MAX_ZIP_ENTRY_BYTES, &mut ZipBudget::standard())
-            else {
+            let Ok(data) = read_zip_entry_bounded(
+                &mut archive,
+                m,
+                MAX_ZIP_ENTRY_BYTES,
+                &mut ZipBudget::standard(),
+            ) else {
                 continue;
             };
-            let (mw, mh) = max_display
-                .get(*m)
-                .copied()
-                .unwrap_or((canvas_w, canvas_h));
+            let (mw, mh) = max_display.get(*m).copied().unwrap_or((canvas_w, canvas_h));
             if let Ok(Some(prep)) =
                 optimize_raw_media_bytes(&data, mw, mh, max_dpi, opts.image_quality)
             {
@@ -942,8 +965,7 @@ pub fn clean_pptx_bytes_with_options(
                     .and_then(|e| e.to_str())
                     .map(|e| e.to_ascii_lowercase())
                     .unwrap_or_default();
-                let same_ext = cur_ext == prep.ext
-                    || (cur_ext == "jpeg" && prep.ext == "jpg");
+                let same_ext = cur_ext == prep.ext || (cur_ext == "jpeg" && prep.ext == "jpg");
                 if same_ext {
                     rewritten_media.insert((*m).clone(), prep.bytes);
                 } else {
@@ -971,7 +993,10 @@ pub fn clean_pptx_bytes_with_options(
 
     let mut dropped = BTreeSet::new();
     for name in &names {
-        if !reachable.contains(name) || media_remap.contains_key(name) || extra_dropped.contains(name) {
+        if !reachable.contains(name)
+            || media_remap.contains_key(name)
+            || extra_dropped.contains(name)
+        {
             dropped.insert(name.clone());
         }
     }
@@ -1117,9 +1142,7 @@ fn collect_media_max_display_pt(
                 continue;
             };
             seen_rids.insert(rid);
-            let ext = node
-                .descendants()
-                .find(|d| d.tag_name().name() == "ext");
+            let ext = node.descendants().find(|d| d.tag_name().name() == "ext");
             let mut w_pt = ext
                 .and_then(|e| e.attribute("cx"))
                 .and_then(|v| v.parse::<f64>().ok())
@@ -1130,7 +1153,10 @@ fn collect_media_max_display_pt(
                 .and_then(|v| v.parse::<f64>().ok())
                 .map(|emu| (emu / 12_700.0) as f32)
                 .unwrap_or(canvas_h);
-            if let Some(sr) = node.descendants().find(|d| d.tag_name().name() == "srcRect") {
+            if let Some(sr) = node
+                .descendants()
+                .find(|d| d.tag_name().name() == "srcRect")
+            {
                 let pct = |attr: &str| -> f32 {
                     sr.attribute(attr)
                         .and_then(|v| v.parse::<f32>().ok())
@@ -1190,7 +1216,10 @@ pub fn rearrange_pptx_bytes(
         .descendants()
         .filter(|n| n.tag_name().name() == "sldId")
     {
-        let sid = n.attribute("id").and_then(|v| v.parse::<u32>().ok()).unwrap_or(256);
+        let sid = n
+            .attribute("id")
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(256);
         if let Some(rid) = n
             .attributes()
             .find(|a| a.name() == "id" && a.namespace().is_some())
@@ -1209,22 +1238,25 @@ pub fn rearrange_pptx_bytes(
     let mut next_slide_num = max_numbered_part(&names, "ppt/slides/slide", ".xml") + 1;
     let mut next_notes_num = max_numbered_part(&names, "ppt/notesSlides/notesSlide", ".xml") + 1;
     let mut next_chart_num = max_numbered_part(&names, "ppt/charts/chart", ".xml") + 1;
-    let mut next_embed_num = max_numbered_part(
-        &names,
-        "ppt/embeddings/Microsoft_Excel_Worksheet",
-        ".xlsx",
-    ) + 1;
+    let mut next_embed_num =
+        max_numbered_part(&names, "ppt/embeddings/Microsoft_Excel_Worksheet", ".xlsx") + 1;
 
     let mut allocated_parts: HashSet<String> = part_set.clone();
     let ct_overrides = lookup_content_type_overrides(&ct_xml);
     let authors_xml = if part_set.contains("ppt/commentAuthors.xml") {
-        Some(read_zip_xml(&mut archive, "ppt/commentAuthors.xml", &mut budget)?)
+        Some(read_zip_xml(
+            &mut archive,
+            "ppt/commentAuthors.xml",
+            &mut budget,
+        )?)
     } else {
         None
     };
     let mut existing_comment_xmls = Vec::new();
     for p in &names {
-        if p.starts_with("ppt/comments/") && p.ends_with(".xml") && !p.contains("/_rels/")
+        if p.starts_with("ppt/comments/")
+            && p.ends_with(".xml")
+            && !p.contains("/_rels/")
             && let Ok(cx) = read_zip_xml(&mut archive, p, &mut budget)
         {
             existing_comment_xmls.push(cx);
@@ -1306,10 +1338,8 @@ pub fn rearrange_pptx_bytes(
                                 let mut back_remap = HashMap::new();
                                 back_remap.insert(orig_part.clone(), new_part.clone());
                                 let patched_nr = rewrite_rels_targets(&nrxml, &np, &back_remap)?;
-                                new_parts.insert(
-                                    rels_path_for_part(&new_np),
-                                    patched_nr.into_bytes(),
-                                );
+                                new_parts
+                                    .insert(rels_path_for_part(&new_np), patched_nr.into_bytes());
                             }
                             add_overrides.push((format!("/{new_np}"), CT_NOTES.to_string()));
                             rels_remap.insert(np, new_np);
@@ -1360,8 +1390,10 @@ pub fn rearrange_pptx_bytes(
                                             && let Ok(sp) = resolve_opc_target(&cp, &cr.target)
                                             && part_set.contains(&sp)
                                         {
-                                            let new_sp =
-                                                allocate_cloned_part_name(&sp, &mut allocated_parts);
+                                            let new_sp = allocate_cloned_part_name(
+                                                &sp,
+                                                &mut allocated_parts,
+                                            );
                                             let sbytes = read_zip_entry_bounded(
                                                 &mut archive,
                                                 &sp,
@@ -1370,7 +1402,8 @@ pub fn rearrange_pptx_bytes(
                                             )?;
                                             new_parts.insert(new_sp.clone(), sbytes);
                                             if let Some(ct) = ct_overrides.get(&sp) {
-                                                add_overrides.push((format!("/{new_sp}"), ct.clone()));
+                                                add_overrides
+                                                    .push((format!("/{new_sp}"), ct.clone()));
                                             }
                                             crels_remap.insert(sp, new_sp);
                                         }
@@ -1426,7 +1459,11 @@ pub fn rearrange_pptx_bytes(
                 new_parts.insert(new_rels_part, cloned_rxml.into_bytes());
             }
 
-            add_pres_rels.push((new_rid.clone(), REL_SLIDE.to_string(), format!("slides/{new_file}")));
+            add_pres_rels.push((
+                new_rid.clone(),
+                REL_SLIDE.to_string(),
+                format!("slides/{new_file}"),
+            ));
             add_overrides.push((format!("/{new_part}"), CT_SLIDE.to_string()));
             kept_slide_rids.insert(new_rid.clone());
             final_order.push((new_sid, new_rid));
@@ -1519,7 +1556,8 @@ pub fn add_slide_pptx(
             let names = scan_archive_names(&mut archive)?;
             let mut layouts: Vec<(String, String)> = Vec::new();
             for n in &names {
-                if n.starts_with("ppt/slideLayouts/slideLayout") && n.ends_with(".xml")
+                if n.starts_with("ppt/slideLayouts/slideLayout")
+                    && n.ends_with(".xml")
                     && let Ok(xml) = read_zip_xml(&mut archive, n, &mut budget)
                     && let Ok(doc) = parse_doc(&xml, n)
                 {
@@ -1686,9 +1724,7 @@ pub fn replace_pptx_bytes(
         let mut xml = read_zip_xml(&mut archive, &name, &mut budget)?;
         let mut modified = false;
 
-        if is_slide
-            && let Some(keys) = part_to_slide_key.get(&name)
-        {
+        if is_slide && let Some(keys) = part_to_slide_key.get(&name) {
             for k in keys {
                 if let Some(shape_map) = spec.shapes.get(k) {
                     let (next_xml, cnt) = replace_shapes_in_slide_xml(&xml, shape_map)?;
@@ -1744,7 +1780,11 @@ fn replace_variables_in_xml(
         let ev = reader.read_event()?;
         match &ev {
             Event::Eof => break,
-            Event::Start(e) if !in_para && e.name().as_ref().ends_with("p") && (e.name().as_ref() == "a:p" || e.name().as_ref() == "p") => {
+            Event::Start(e)
+                if !in_para
+                    && e.name().as_ref().ends_with("p")
+                    && (e.name().as_ref() == "a:p" || e.name().as_ref() == "p") =>
+            {
                 in_para = true;
                 para_depth = 1;
                 para_events.clear();
@@ -1758,7 +1798,8 @@ fn replace_variables_in_xml(
                 }
                 para_events.push(ev.into_owned());
                 if para_depth == 0 {
-                    let (rewritten, c) = rewrite_paragraph_vars(std::mem::take(&mut para_events), vars);
+                    let (rewritten, c) =
+                        rewrite_paragraph_vars(std::mem::take(&mut para_events), vars);
                     count += c;
                     for re in rewritten {
                         writer.write_event(re)?;
@@ -1978,7 +2019,9 @@ fn maybe_replace_shape_events(
                             out.push(re.clone());
                         }
                         out.push(Event::Start(BytesStart::new("a:t").into_owned()));
-                        out.push(Event::Text(BytesText::new(&sanitize_xml_text(line)).into_owned()));
+                        out.push(Event::Text(
+                            BytesText::new(&sanitize_xml_text(line)).into_owned(),
+                        ));
                         out.push(Event::End(BytesEnd::new("a:t").into_owned()));
                         out.push(Event::End(BytesEnd::new("a:r").into_owned()));
                         out.push(Event::End(BytesEnd::new("a:p").into_owned()));
@@ -2002,11 +2045,15 @@ fn extract_first_subtree(events: &[Event<'static>], local: &str) -> Vec<Event<'s
     for ev in events {
         if !active {
             match ev {
-                Event::Empty(e) if e.name().as_ref() == local || e.name().as_ref().ends_with(&suffix) => {
+                Event::Empty(e)
+                    if e.name().as_ref() == local || e.name().as_ref().ends_with(&suffix) =>
+                {
                     out.push(ev.clone());
                     break;
                 }
-                Event::Start(e) if e.name().as_ref() == local || e.name().as_ref().ends_with(&suffix) => {
+                Event::Start(e)
+                    if e.name().as_ref() == local || e.name().as_ref().ends_with(&suffix) =>
+                {
                     active = true;
                     depth = 1;
                     out.push(ev.clone());
@@ -2060,6 +2107,20 @@ pub fn fix_pptx_bytes(
     measurer: &mut dyn TextMeasurer,
     opts: &FixOptions,
 ) -> Result<(Vec<u8>, FixReport), OpsError> {
+    fix_pptx_bytes_scoped(bytes, measurer, opts, None, None)
+}
+
+/// Scoped variant of `fix_pptx_bytes` used by surgical `edit_pptx` reflow:
+/// - `allowed_slides`: when `Some`, untouched slides are never modified.
+/// - `allowed_shapes`: when `Some`, only listed `(slide_part, shape_id)` shapes (and immediate
+///   collision neighbors overlapping a listed shape) may be adjusted.
+pub(crate) fn fix_pptx_bytes_scoped(
+    bytes: &[u8],
+    measurer: &mut dyn TextMeasurer,
+    opts: &FixOptions,
+    allowed_slides: Option<&HashSet<String>>,
+    allowed_shapes: Option<&HashMap<String, HashSet<u32>>>,
+) -> Result<(Vec<u8>, FixReport), OpsError> {
     let constraints = DeckConstraints {
         min_font_pt: opts.min_font_pt,
         min_caption_font_pt: opts.min_caption_font_pt,
@@ -2076,6 +2137,19 @@ pub fn fix_pptx_bytes(
     let mut modified_slide_parts = HashSet::new();
     let mut iterations = 0usize;
 
+    let shape_allowed = |part: &str, sid: u32| -> bool {
+        if let Some(slides) = allowed_slides
+            && !slides.contains(part)
+        {
+            return false;
+        }
+        if let Some(map) = allowed_shapes {
+            map.get(part).is_some_and(|set| set.contains(&sid))
+        } else {
+            true
+        }
+    };
+
     for iter in 0..opts.max_iters.max(1) {
         let mut slide_patches: HashMap<String, HashMap<u32, ShapeXmlPatch>> = HashMap::new();
         let canvas = cur_loaded.resolved.canvas;
@@ -2084,6 +2158,16 @@ pub fn fix_pptx_bytes(
             let Some(part) = slide.nodes.iter().find_map(|n| n.source_part.clone()) else {
                 continue;
             };
+            if let Some(slides) = allowed_slides
+                && !slides.contains(&part)
+            {
+                continue;
+            }
+            if let Some(map) = allowed_shapes
+                && !map.contains_key(&part)
+            {
+                continue;
+            }
             let s_issues: Vec<_> = cur_report
                 .issues
                 .iter()
@@ -2092,7 +2176,7 @@ pub fn fix_pptx_bytes(
             if s_issues.is_empty() && !(iter == 0 && opts.normalize_line_spacing) {
                 continue;
             }
-            let entry = slide_patches.entry(part).or_default();
+            let entry = slide_patches.entry(part.clone()).or_default();
 
             for issue in &s_issues {
                 match &issue.detail {
@@ -2105,6 +2189,7 @@ pub fn fix_pptx_bytes(
                         if let Some(nid) = &issue.node_id
                             && let Some(node) = slide.find_node(nid)
                             && let Some(sid) = node.source_shape_id
+                            && shape_allowed(&part, sid)
                         {
                             let shape_min_pt = if node.text_slots.first().is_some_and(|s| {
                                 matches!(s.role.as_str(), "caption" | "footnote" | "badge")
@@ -2117,7 +2202,8 @@ pub fn fix_pptx_bytes(
                             p.min_font_pt = shape_min_pt;
                             p.normalize_spc_pct = opts.normalize_line_spacing;
                             p.exact_line_height = Some(1.2);
-                            let room_below = (canvas.height_pt - opts.margin_pt - node.rect.bottom()).max(0.0);
+                            let room_below =
+                                (canvas.height_pt - opts.margin_pt - node.rect.bottom()).max(0.0);
                             let cur_sz = node
                                 .text_slots
                                 .first()
@@ -2175,7 +2261,10 @@ pub fn fix_pptx_bytes(
                                         let needed_bottom = (grown_bottom + 14.0)
                                             .min(canvas.height_pt - opts.margin_pt);
                                         if contains && needed_bottom > card.rect.bottom() + 1.0 {
-                                            Some((csid, (needed_bottom - card.rect.y).max(card.rect.height)))
+                                            Some((
+                                                csid,
+                                                (needed_bottom - card.rect.y).max(card.rect.height),
+                                            ))
                                         } else {
                                             None
                                         }
@@ -2201,24 +2290,34 @@ pub fn fix_pptx_bytes(
                         if let (Some(a), Some(b)) =
                             (slide.find_node(&pair[0]), slide.find_node(&pair[1]))
                         {
-                            let (upper, lower) = if b.rect.y >= a.rect.y { (a, b) } else { (b, a) };
-                            if let Some(sid) = lower.source_shape_id {
+                            let a_allowed =
+                                a.source_shape_id.is_some_and(|s| shape_allowed(&part, s));
+                            let b_allowed =
+                                b.source_shape_id.is_some_and(|s| shape_allowed(&part, s));
+                            if allowed_shapes.is_some() && !a_allowed && !b_allowed {
+                                continue;
+                            }
+                            let (upper, target) =
+                                if b.rect.y >= a.rect.y { (a, b) } else { (b, a) };
+                            if let Some(sid) = target.source_shape_id {
                                 let p = entry.entry(sid).or_default();
                                 p.min_font_pt = opts.min_font_pt;
                                 let push_y = upper.visual_rect.bottom() + opts.gap_pt;
-                                let max_y = (canvas.height_pt - opts.margin_pt - lower.rect.height)
-                                    .max(opts.margin_pt);
+                                let max_y =
+                                    (canvas.height_pt - opts.margin_pt - target.rect.height)
+                                        .max(opts.margin_pt);
                                 if push_y <= max_y + 0.5 {
-                                    let cur_ny = p.y_pt.unwrap_or(lower.rect.y);
+                                    let cur_ny = p.y_pt.unwrap_or(target.rect.y);
                                     p.y_pt = Some(cur_ny.max(push_y));
                                 } else {
                                     // Try pushing rightward if room exists.
                                     let push_x = upper.visual_rect.right() + opts.gap_pt;
-                                    let max_x = (canvas.width_pt - opts.margin_pt - lower.rect.width)
-                                        .max(opts.margin_pt);
+                                    let max_x =
+                                        (canvas.width_pt - opts.margin_pt - target.rect.width)
+                                            .max(opts.margin_pt);
                                     if push_x <= max_x + 0.5 {
                                         p.x_pt = Some(push_x);
-                                    } else if overlap_rect.height > 1.0 && lower.rect.y < max_y {
+                                    } else if overlap_rect.height > 1.0 && target.rect.y < max_y {
                                         p.y_pt = Some(max_y);
                                     }
                                 }
@@ -2229,18 +2328,26 @@ pub fn fix_pptx_bytes(
                         if let Some(nid) = &issue.node_id
                             && let Some(node) = slide.find_node(nid)
                             && let Some(sid) = node.source_shape_id
+                            && shape_allowed(&part, sid)
                         {
                             let p = entry.entry(sid).or_default();
                             p.min_font_pt = opts.min_font_pt;
                             match edge {
-                                SlideEdge::Left => p.x_pt = Some((node.rect.x + *clip_pt + opts.margin_pt).min(canvas.width_pt - opts.margin_pt)),
+                                SlideEdge::Left => {
+                                    p.x_pt = Some(
+                                        (node.rect.x + *clip_pt + opts.margin_pt)
+                                            .min(canvas.width_pt - opts.margin_pt),
+                                    )
+                                }
                                 SlideEdge::Right => {
                                     let nx = node.rect.x - *clip_pt - opts.margin_pt;
                                     if nx >= opts.margin_pt {
                                         p.x_pt = Some(nx);
                                     } else {
                                         p.x_pt = Some(opts.margin_pt);
-                                        p.w_pt = Some((canvas.width_pt - 2.0 * opts.margin_pt).max(20.0));
+                                        p.w_pt = Some(
+                                            (canvas.width_pt - 2.0 * opts.margin_pt).max(20.0),
+                                        );
                                     }
                                 }
                                 SlideEdge::Top => p.y_pt = Some(opts.margin_pt),
@@ -2250,7 +2357,9 @@ pub fn fix_pptx_bytes(
                                         p.y_pt = Some(ny);
                                     } else {
                                         p.y_pt = Some(opts.margin_pt);
-                                        p.h_pt = Some((canvas.height_pt - 2.0 * opts.margin_pt).max(20.0));
+                                        p.h_pt = Some(
+                                            (canvas.height_pt - 2.0 * opts.margin_pt).max(20.0),
+                                        );
                                     }
                                 }
                             }
@@ -2260,6 +2369,7 @@ pub fn fix_pptx_bytes(
                         if let Some(nid) = &issue.node_id
                             && let Some(node) = slide.find_node(nid)
                             && let Some(sid) = node.source_shape_id
+                            && shape_allowed(&part, sid)
                         {
                             let p = entry.entry(sid).or_default();
                             if p.font_scale.is_none() {
@@ -2447,7 +2557,9 @@ fn patch_single_shape_events(
             }
         }
     }
-    let Some(id) = sid else { return (events, false) };
+    let Some(id) = sid else {
+        return (events, false);
+    };
     let Some(patch) = patches.get(&id) else {
         return (events, false);
     };
@@ -2466,13 +2578,19 @@ fn patch_single_shape_events(
                     let mut saw_y = false;
                     for a in e.attributes().flatten() {
                         let k = a.key.as_ref();
-                        let v = a.normalized_value(XmlVersion::Implicit1_0).unwrap_or_default();
-                        if k == "x" && let Some(nx) = patch.x_pt {
+                        let v = a
+                            .normalized_value(XmlVersion::Implicit1_0)
+                            .unwrap_or_default();
+                        if k == "x"
+                            && let Some(nx) = patch.x_pt
+                        {
                             let s = pt_to_emu(nx).to_string();
                             ne.push_attribute(("x", s.as_str()));
                             saw_x = true;
                             did = true;
-                        } else if k == "y" && let Some(ny) = patch.y_pt {
+                        } else if k == "y"
+                            && let Some(ny) = patch.y_pt
+                        {
                             let s = pt_to_emu(ny).to_string();
                             ne.push_attribute(("y", s.as_str()));
                             saw_y = true;
@@ -2491,7 +2609,11 @@ fn patch_single_shape_events(
                         ne.push_attribute(("y", s.as_str()));
                         did = true;
                     }
-                    out.push(if is_empty { Event::Empty(ne) } else { Event::Start(ne) });
+                    out.push(if is_empty {
+                        Event::Empty(ne)
+                    } else {
+                        Event::Start(ne)
+                    });
                 } else {
                     out.push(ev);
                 }
@@ -2502,12 +2624,18 @@ fn patch_single_shape_events(
                     let mut ne = BytesStart::new(e.name().as_ref()).into_owned();
                     for a in e.attributes().flatten() {
                         let k = a.key.as_ref();
-                        let v = a.normalized_value(XmlVersion::Implicit1_0).unwrap_or_default();
-                        if k == "cx" && let Some(nw) = patch.w_pt {
+                        let v = a
+                            .normalized_value(XmlVersion::Implicit1_0)
+                            .unwrap_or_default();
+                        if k == "cx"
+                            && let Some(nw) = patch.w_pt
+                        {
                             let s = pt_to_emu(nw.max(10.0)).to_string();
                             ne.push_attribute(("cx", s.as_str()));
                             did = true;
-                        } else if k == "cy" && let Some(nh) = patch.h_pt {
+                        } else if k == "cy"
+                            && let Some(nh) = patch.h_pt
+                        {
                             let s = pt_to_emu(nh.max(10.0)).to_string();
                             ne.push_attribute(("cy", s.as_str()));
                             did = true;
@@ -2515,13 +2643,18 @@ fn patch_single_shape_events(
                             ne.push_attribute((k, v.as_ref()));
                         }
                     }
-                    out.push(if is_empty { Event::Empty(ne) } else { Event::Start(ne) });
+                    out.push(if is_empty {
+                        Event::Empty(ne)
+                    } else {
+                        Event::Start(ne)
+                    });
                 } else {
                     out.push(ev);
                 }
             }
             Event::Start(ref e) | Event::Empty(ref e)
-                if (e.name().as_ref().ends_with(":rPr") || e.name().as_ref().ends_with(":endParaRPr"))
+                if (e.name().as_ref().ends_with(":rPr")
+                    || e.name().as_ref().ends_with(":endParaRPr"))
                     && (patch.font_scale.is_some() || patch.lift_font_to_pt.is_some()) =>
             {
                 let is_empty = matches!(ev, Event::Empty(_));
@@ -2529,8 +2662,12 @@ fn patch_single_shape_events(
                 let mut saw_sz = false;
                 for a in e.attributes().flatten() {
                     let k = a.key.as_ref();
-                    let v = a.normalized_value(XmlVersion::Implicit1_0).unwrap_or_default();
-                    if k == "sz" && let Ok(cur) = v.parse::<f32>() {
+                    let v = a
+                        .normalized_value(XmlVersion::Implicit1_0)
+                        .unwrap_or_default();
+                    if k == "sz"
+                        && let Ok(cur) = v.parse::<f32>()
+                    {
                         saw_sz = true;
                         let next = compute_patched_sz(cur, patch);
                         sample_sz_hundredths = next;
@@ -2549,7 +2686,11 @@ fn patch_single_shape_events(
                     ne.push_attribute(("sz", s.as_str()));
                     did = true;
                 }
-                out.push(if is_empty { Event::Empty(ne) } else { Event::Start(ne) });
+                out.push(if is_empty {
+                    Event::Empty(ne)
+                } else {
+                    Event::Start(ne)
+                });
             }
             Event::Start(ref e) if e.name().as_ref().ends_with(":lnSpc") => {
                 in_ln_spc = true;
@@ -2618,7 +2759,7 @@ fn pretty_print_xml(xml: &str) -> Result<Vec<u8>, quick_xml::Error> {
     Ok(writer.into_inner().into_inner())
 }
 
-fn strip_content_type_overrides(
+pub(crate) fn strip_content_type_overrides(
     xml: &str,
     dropped: &HashSet<String>,
 ) -> Result<String, OpsError> {
@@ -2631,7 +2772,7 @@ fn strip_content_type_overrides(
                 let drop_it = e.attributes().flatten().any(|a| {
                     a.key.as_ref() == "PartName"
                         && a.normalized_value(XmlVersion::Implicit1_0)
-                            .map(|v| dropped.contains(v.as_ref()))
+                            .map(|v| dropped.iter().any(|d| d.eq_ignore_ascii_case(v.as_ref())))
                             .unwrap_or(false)
                 });
                 if !drop_it {
@@ -2645,7 +2786,7 @@ fn strip_content_type_overrides(
         .map_err(|_| OpsError::Utf8("[Content_Types].xml".to_string()))
 }
 
-fn add_content_type_defaults(
+pub(crate) fn add_content_type_defaults(
     xml: &str,
     add: &BTreeMap<String, String>,
 ) -> Result<String, OpsError> {
@@ -2707,7 +2848,7 @@ fn add_content_type_defaults(
         .map_err(|_| OpsError::Utf8("[Content_Types].xml".to_string()))
 }
 
-fn add_content_type_overrides(
+pub(crate) fn add_content_type_overrides(
     xml: &str,
     add: &[(String, String)],
 ) -> Result<String, OpsError> {
@@ -2759,7 +2900,9 @@ fn rewrite_rels_targets(
                 let mut is_ext = false;
                 let mut target_val = String::new();
                 for a in e.attributes().flatten() {
-                    let v = a.normalized_value(XmlVersion::Implicit1_0).unwrap_or_default();
+                    let v = a
+                        .normalized_value(XmlVersion::Implicit1_0)
+                        .unwrap_or_default();
                     if a.key.as_ref() == "TargetMode" && v == "External" {
                         is_ext = true;
                     } else if a.key.as_ref() == "Target" {
@@ -2777,7 +2920,9 @@ fn rewrite_rels_targets(
                         if k == "Target" {
                             ne.push_attribute(("Target", rel_target.as_str()));
                         } else {
-                            let v = a.normalized_value(XmlVersion::Implicit1_0).unwrap_or_default();
+                            let v = a
+                                .normalized_value(XmlVersion::Implicit1_0)
+                                .unwrap_or_default();
                             ne.push_attribute((k, v.as_ref()));
                         }
                     }
@@ -2793,7 +2938,7 @@ fn rewrite_rels_targets(
         .map_err(|_| OpsError::Utf8(owner_part.to_string()))
 }
 
-fn rewrite_pres_rels(
+pub(crate) fn rewrite_pres_rels(
     xml: &str,
     dropped_rids: &HashSet<String>,
     add: &[(String, String, String)],
@@ -2831,7 +2976,7 @@ fn rewrite_pres_rels(
         .map_err(|_| OpsError::Utf8("ppt/_rels/presentation.xml.rels".to_string()))
 }
 
-fn rewrite_presentation_slide_list(
+pub(crate) fn rewrite_presentation_slide_list(
     xml: &str,
     order: &[(u32, String)],
 ) -> Result<String, OpsError> {
@@ -2886,7 +3031,9 @@ fn relative_opc_path(from_part: &str, to_part: &str) -> String {
         .unwrap_or_default();
     let to_segs: Vec<&str> = to_part.split('/').filter(|s| !s.is_empty()).collect();
     let mut common = 0usize;
-    while common < from_dir.len() && common + 1 < to_segs.len() && from_dir[common] == to_segs[common]
+    while common < from_dir.len()
+        && common + 1 < to_segs.len()
+        && from_dir[common] == to_segs[common]
     {
         common += 1;
     }
@@ -2905,5 +3052,3 @@ fn is_precompressed_media(name: &str) -> bool {
         || lc.ends_with(".mp4")
         || lc.ends_with(".mp3")
 }
-
-

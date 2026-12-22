@@ -11,7 +11,9 @@ use rust_pptx::critique::{
     ClipBoundary, CritiqueIssue, IssueDetail, OverflowAxis, Severity, SlideEdge, critique_deck,
     critique_resolved,
 };
-use rust_pptx::export_pptx::{ExportOptions, export_pptx_to_bytes, export_pptx_to_bytes_with_assets};
+use rust_pptx::export_pptx::{
+    ExportOptions, export_pptx_to_bytes, export_pptx_to_bytes_with_assets,
+};
 use rust_pptx::ir::{
     Anchor, AspectRatio, BoxStyle, BulletMarker, Canvas, ChartData, ChartKind, ChartSeries,
     ContainerLayout, Deck, DeckConstraints, DeckMeta, DecorRole, DecorShape, Dim, Edges, Fill,
@@ -37,8 +39,8 @@ use rust_pptx::render_png::{
 };
 use rust_pptx::security::{
     MAX_IMAGE_DIM, MAX_XML_DEPTH, SecurityError, ZipBudget, owner_part_for_rels, read_file_bounded,
-    read_zip_entry_bounded, reject_xml_dtd_and_check_depth, resolve_asset_path,
-    resolve_opc_target, validate_hyperlink_url, validate_zip_entry_name, write_file_atomic,
+    read_zip_entry_bounded, reject_xml_dtd_and_check_depth, resolve_asset_path, resolve_opc_target,
+    validate_hyperlink_url, validate_zip_entry_name, write_file_atomic,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -104,8 +106,20 @@ fn assets_formats_fits_encoding_and_error_paths() {
     assert_eq!(AssetFormat::Svg.content_type(), "image/svg+xml");
 
     // 4 PNG color types: RGBA, RGB, GrayscaleAlpha, Grayscale
-    let rgba = make_png_with_color(2, 2, png::ColorType::Rgba, &[255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 0, 10, 20, 30, 200]);
-    let rgb = make_png_with_color(2, 2, png::ColorType::Rgb, &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    let rgba = make_png_with_color(
+        2,
+        2,
+        png::ColorType::Rgba,
+        &[
+            255, 0, 0, 255, 0, 255, 0, 128, 0, 0, 255, 0, 10, 20, 30, 200,
+        ],
+    );
+    let rgb = make_png_with_color(
+        2,
+        2,
+        png::ColorType::Rgb,
+        &[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    );
     let ga = make_png_with_color(2, 1, png::ColorType::GrayscaleAlpha, &[128, 255, 200, 100]);
     let g = make_png_with_color(2, 1, png::ColorType::Grayscale, &[0, 255]);
     for bytes in [rgba, rgb, ga, g] {
@@ -134,7 +148,9 @@ fn assets_formats_fits_encoding_and_error_paths() {
     opaque_pm.fill(Color::from_rgba8(10, 20, 30, 255));
     let enc_fast = encode_pixmap_png(&opaque_pm, true).unwrap();
     let enc_bal = encode_pixmap_png(&opaque_pm, false).unwrap();
-    let info_rgb = png::Decoder::new(Cursor::new(&enc_fast)).read_info().unwrap();
+    let info_rgb = png::Decoder::new(Cursor::new(&enc_fast))
+        .read_info()
+        .unwrap();
     assert_eq!(info_rgb.info().color_type, png::ColorType::Rgb);
     assert!(enc_bal.starts_with(b"\x89PNG\r\n\x1a\n"));
 
@@ -154,17 +170,33 @@ fn assets_formats_fits_encoding_and_error_paths() {
     assert!(spng.starts_with(b"\x89PNG\r\n\x1a\n"));
 
     // Error paths
-    assert!(matches!(load_asset_from_bytes(b"not-an-image".to_vec()), Err(AssetError::UnsupportedFormat)));
-    assert!(matches!(load_asset_from_bytes(b"\x89PNG\r\n\x1a\nshort".to_vec()), Err(AssetError::PngDecode(_))));
-    assert!(matches!(load_asset_from_bytes(b"\xFF\xD8\xFF\x00".to_vec()), Err(AssetError::JpegDecode(_))));
-    let dtd_svg = br#"<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>"#;
+    assert!(matches!(
+        load_asset_from_bytes(b"not-an-image".to_vec()),
+        Err(AssetError::UnsupportedFormat)
+    ));
+    assert!(matches!(
+        load_asset_from_bytes(b"\x89PNG\r\n\x1a\nshort".to_vec()),
+        Err(AssetError::PngDecode(_))
+    ));
+    assert!(matches!(
+        load_asset_from_bytes(b"\xFF\xD8\xFF\x00".to_vec()),
+        Err(AssetError::JpegDecode(_))
+    ));
+    let dtd_svg =
+        br#"<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>"#;
     assert!(load_asset_from_bytes(dtd_svg.to_vec()).is_err());
     let bad_utf8_svg = b"<svg xmlns='http://www.w3.org/2000/svg'>\xFF\xFE</svg>";
     assert!(load_asset_from_bytes(bad_utf8_svg.to_vec()).is_err());
     let bad_svg = b"<svg xmlns='http://www.w3.org/2000/svg'><broken";
-    assert!(matches!(load_asset_from_bytes(bad_svg.to_vec()), Err(AssetError::Security(_))));
+    assert!(matches!(
+        load_asset_from_bytes(bad_svg.to_vec()),
+        Err(AssetError::Security(_))
+    ));
     let wrong_ns_svg = b"<svg xmlns='http://wrong.ns'/>";
-    assert!(matches!(load_asset_from_bytes(wrong_ns_svg.to_vec()), Err(AssetError::Svg(_))));
+    assert!(matches!(
+        load_asset_from_bytes(wrong_ns_svg.to_vec()),
+        Err(AssetError::Svg(_))
+    ));
     // Oversized PNG header (> MAX_IMAGE_DIM)
     let mut big_png = make_png_with_color(1, 1, png::ColorType::Rgb, &[0, 0, 0]);
     let big_w = (MAX_IMAGE_DIM + 10).to_be_bytes();
@@ -222,8 +254,13 @@ fn charts_all_kinds_xlsx_formula_safety_and_edge_cases() {
 
     for &k in &kinds {
         let inline = render_chart_xml("Title", k, &data, &theme, "zh-CN").unwrap();
-        assert!(std::str::from_utf8(&inline).unwrap().contains("c:chartSpace"));
-        let ext = render_chart_xml_with_workbook("", k, &data, &theme, "zh-CN", Some("rId1")).unwrap();
+        assert!(
+            std::str::from_utf8(&inline)
+                .unwrap()
+                .contains("c:chartSpace")
+        );
+        let ext =
+            render_chart_xml_with_workbook("", k, &data, &theme, "zh-CN", Some("rId1")).unwrap();
         let ext_s = std::str::from_utf8(&ext).unwrap();
         assert!(ext_s.contains("c:externalData"));
         assert!(ext_s.contains("c:date1904"));
@@ -231,7 +268,10 @@ fn charts_all_kinds_xlsx_formula_safety_and_edge_cases() {
         let xlsx = build_chart_xlsx(k, &data).unwrap();
         let mut z = ZipArchive::new(Cursor::new(xlsx)).unwrap();
         let mut sst = String::new();
-        z.by_name("xl/sharedStrings.xml").unwrap().read_to_string(&mut sst).unwrap();
+        z.by_name("xl/sharedStrings.xml")
+            .unwrap()
+            .read_to_string(&mut sst)
+            .unwrap();
         assert!(sst.contains("Rev"));
         if k != ChartKind::Scatter {
             // Formula-looking label stored strictly as literal shared string, whitespace preserved.
@@ -259,21 +299,37 @@ fn charts_all_kinds_xlsx_formula_safety_and_edge_cases() {
         ..Default::default()
     };
     let wide_xml = String::from_utf8(
-        render_chart_xml_with_workbook("Wide", ChartKind::Bar, &wide, &theme, "en-US", Some("rId1")).unwrap(),
+        render_chart_xml_with_workbook(
+            "Wide",
+            ChartKind::Bar,
+            &wide,
+            &theme,
+            "en-US",
+            Some("rId1"),
+        )
+        .unwrap(),
     )
     .unwrap();
     assert!(wide_xml.contains("Sheet1!$AC$1"));
     let wide_xlsx = build_chart_xlsx(ChartKind::Bar, &wide).unwrap();
     let mut wz = ZipArchive::new(Cursor::new(wide_xlsx)).unwrap();
     let mut s1 = String::new();
-    wz.by_name("xl/worksheets/sheet1.xml").unwrap().read_to_string(&mut s1).unwrap();
+    wz.by_name("xl/worksheets/sheet1.xml")
+        .unwrap()
+        .read_to_string(&mut s1)
+        .unwrap();
     assert!(s1.contains("r=\"AC1\""));
     assert!(!s1.contains("<f>"));
 
     // Empty / constant / tiny-rect chart rendering
     let flat = ChartData {
         categories: vec!["A".into()],
-        series: vec![ChartSeries { name: "Zero".into(), values: vec![0.0], color: None, ..Default::default() }],
+        series: vec![ChartSeries {
+            name: "Zero".into(),
+            values: vec![0.0],
+            color: None,
+            ..Default::default()
+        }],
         show_legend: false,
         show_values: true,
         stacked: false,
@@ -291,17 +347,96 @@ fn charts_all_kinds_xlsx_formula_safety_and_edge_cases() {
     };
     if let Some(mut meas) = mounted_measurer() {
         let mut pm = Pixmap::new(320, 240).unwrap();
-        let mut noop = |_p: &mut Pixmap, _t: &str, _s: &TextStyle, _th: &Theme, _r: Rect, _c: rust_pptx::ir::Rgba, _m: &mut CosmicMeasurer, _sc: f32| {};
+        let mut noop = |_p: &mut Pixmap,
+                        _t: &str,
+                        _s: &TextStyle,
+                        _th: &Theme,
+                        _r: Rect,
+                        _c: rust_pptx::ir::Rgba,
+                        _m: &mut CosmicMeasurer,
+                        _sc: f32| {};
         for &k in &kinds {
-            render_chart_data(&mut pm, Rect::new(0.0, 0.0, 200.0, 150.0), "T", k, &data, Some("cap"), &theme, &mut meas, 0.9, 1.0, &mut noop);
-            render_chart_data(&mut pm, Rect::new(0.0, 0.0, 10.0, 10.0), "T", k, &data, None, &theme, &mut meas, 1.0, 1.0, &mut noop);
-            render_chart_data(&mut pm, Rect::new(0.0, 0.0, 200.0, 150.0), "", k, &flat, None, &theme, &mut meas, 1.0, 1.0, &mut noop);
-            render_chart_data(&mut pm, Rect::new(0.0, 0.0, 200.0, 150.0), "", k, &empty, None, &theme, &mut meas, 1.0, 1.0, &mut noop);
+            render_chart_data(
+                &mut pm,
+                Rect::new(0.0, 0.0, 200.0, 150.0),
+                "T",
+                k,
+                &data,
+                Some("cap"),
+                &theme,
+                &mut meas,
+                0.9,
+                1.0,
+                &mut noop,
+            );
+            render_chart_data(
+                &mut pm,
+                Rect::new(0.0, 0.0, 10.0, 10.0),
+                "T",
+                k,
+                &data,
+                None,
+                &theme,
+                &mut meas,
+                1.0,
+                1.0,
+                &mut noop,
+            );
+            render_chart_data(
+                &mut pm,
+                Rect::new(0.0, 0.0, 200.0, 150.0),
+                "",
+                k,
+                &flat,
+                None,
+                &theme,
+                &mut meas,
+                1.0,
+                1.0,
+                &mut noop,
+            );
+            render_chart_data(
+                &mut pm,
+                Rect::new(0.0, 0.0, 200.0, 150.0),
+                "",
+                k,
+                &empty,
+                None,
+                &theme,
+                &mut meas,
+                1.0,
+                1.0,
+                &mut noop,
+            );
         }
-        render_chart_data(&mut pm, Rect::new(0.0, 0.0, 200.0, 150.0), "Stacked", ChartKind::Bar, &wide, None, &theme, &mut meas, 1.0, 1.0, &mut noop);
+        render_chart_data(
+            &mut pm,
+            Rect::new(0.0, 0.0, 200.0, 150.0),
+            "Stacked",
+            ChartKind::Bar,
+            &wide,
+            None,
+            &theme,
+            &mut meas,
+            1.0,
+            1.0,
+            &mut noop,
+        );
         let mut stacked_area = data.clone();
         stacked_area.stacked = true;
-        render_chart_data(&mut pm, Rect::new(0.0, 0.0, 200.0, 150.0), "Area", ChartKind::Area, &stacked_area, None, &theme, &mut meas, 1.0, 1.0, &mut noop);
+        render_chart_data(
+            &mut pm,
+            Rect::new(0.0, 0.0, 200.0, 150.0),
+            "Area",
+            ChartKind::Area,
+            &stacked_area,
+            None,
+            &theme,
+            &mut meas,
+            1.0,
+            1.0,
+            &mut noop,
+        );
     }
 }
 
@@ -323,34 +458,145 @@ fn patch_all_13_ops_errors_and_suggest_4_directions() {
             layout_name: None,
             layout: ContainerLayout::default(),
             nodes: vec![
-                node("t", NodeKind::Title { text: "Title".into(), runs: vec![], text_style: None }),
-                node("sub", NodeKind::Subtitle { text: "Sub".into(), runs: vec![], text_style: None }),
-                node("b", NodeKind::Body { text: "Body".into(), runs: vec![], role: TextRole::Body, text_style: None }),
+                node(
+                    "t",
+                    NodeKind::Title {
+                        text: "Title".into(),
+                        runs: vec![],
+                        text_style: None,
+                    },
+                ),
+                node(
+                    "sub",
+                    NodeKind::Subtitle {
+                        text: "Sub".into(),
+                        runs: vec![],
+                        text_style: None,
+                    },
+                ),
+                node(
+                    "b",
+                    NodeKind::Body {
+                        text: "Body".into(),
+                        runs: vec![],
+                        role: TextRole::Body,
+                        text_style: None,
+                    },
+                ),
                 Node {
                     height: Dim::Pt(40.0),
                     kind: NodeKind::Container {
-                        layout: ContainerLayout { mode: LayoutMode::Column, gap_pt: 8.0, ..Default::default() },
-                        children: vec![node("inner", NodeKind::Body { text: "Long ".repeat(40), runs: vec![], role: TextRole::Body, text_style: Some(TextStyleOverride { size_pt: Some(12.0), ..Default::default() }) })],
+                        layout: ContainerLayout {
+                            mode: LayoutMode::Column,
+                            gap_pt: 8.0,
+                            ..Default::default()
+                        },
+                        children: vec![node(
+                            "inner",
+                            NodeKind::Body {
+                                text: "Long ".repeat(40),
+                                runs: vec![],
+                                role: TextRole::Body,
+                                text_style: Some(TextStyleOverride {
+                                    size_pt: Some(12.0),
+                                    ..Default::default()
+                                }),
+                            },
+                        )],
                     },
-                    ..node("card", NodeKind::Container { layout: ContainerLayout::default(), children: vec![] })
+                    ..node(
+                        "card",
+                        NodeKind::Container {
+                            layout: ContainerLayout::default(),
+                            children: vec![],
+                        },
+                    )
                 },
-                node("cards", NodeKind::Cards { columns: 2, gap_pt: 10.0, row_gap_pt: None, card_style: None, children: vec![] }),
-                node("bl", NodeKind::BulletList { items: vec!["one".into()], marker: BulletMarker::Disc, item_gap_pt: 8.0, indent_pt: 16.0, text_style: None }),
-                node("dec", NodeKind::Decor { role: DecorRole::Badge, shape: DecorShape::Pill, label: Some("old".into()), text_style: None, svg_path: None }),
+                node(
+                    "cards",
+                    NodeKind::Cards {
+                        columns: 2,
+                        gap_pt: 10.0,
+                        row_gap_pt: None,
+                        card_style: None,
+                        children: vec![],
+                    },
+                ),
+                node(
+                    "bl",
+                    NodeKind::BulletList {
+                        items: vec!["one".into()],
+                        marker: BulletMarker::Disc,
+                        item_gap_pt: 8.0,
+                        indent_pt: 16.0,
+                        text_style: None,
+                    },
+                ),
+                node(
+                    "dec",
+                    NodeKind::Decor {
+                        role: DecorRole::Badge,
+                        shape: DecorShape::Pill,
+                        label: Some("old".into()),
+                        text_style: None,
+                        svg_path: None,
+                    },
+                ),
                 Node {
-                    placement: Placement::Absolute { anchor: Anchor::SafeArea, x_pt: 10.0, y_pt: 10.0 },
+                    placement: Placement::Absolute {
+                        anchor: Anchor::SafeArea,
+                        x_pt: 10.0,
+                        y_pt: 10.0,
+                    },
                     width: Dim::Pt(100.0),
                     height: Dim::Pt(30.0),
-                    ..node("abs", NodeKind::Body { text: "Abs".into(), runs: vec![], role: TextRole::Body, text_style: None })
+                    ..node(
+                        "abs",
+                        NodeKind::Body {
+                            text: "Abs".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
                 },
                 Node {
-                    placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: 20.0, y_pt: 20.0 },
-                    constraints: NodeConstraints { lock_size: true, lock_position: true, lock_text: true, ..Default::default() },
-                    ..node("locked", NodeKind::Body { text: "Lock".into(), runs: vec![], role: TextRole::Body, text_style: None })
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: 20.0,
+                        y_pt: 20.0,
+                    },
+                    constraints: NodeConstraints {
+                        lock_size: true,
+                        lock_position: true,
+                        lock_text: true,
+                        ..Default::default()
+                    },
+                    ..node(
+                        "locked",
+                        NodeKind::Body {
+                            text: "Lock".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
                 },
                 Node {
-                    constraints: NodeConstraints { lock_text: true, ..Default::default() },
-                    ..node("locked-bl", NodeKind::BulletList { items: vec!["x".into()], marker: BulletMarker::Disc, item_gap_pt: 4.0, indent_pt: 12.0, text_style: None })
+                    constraints: NodeConstraints {
+                        lock_text: true,
+                        ..Default::default()
+                    },
+                    ..node(
+                        "locked-bl",
+                        NodeKind::BulletList {
+                            items: vec!["x".into()],
+                            marker: BulletMarker::Disc,
+                            item_gap_pt: 4.0,
+                            indent_pt: 12.0,
+                            text_style: None,
+                        },
+                    )
                 },
             ],
             connectors: Vec::new(),
@@ -364,46 +610,323 @@ fn patch_all_13_ops_errors_and_suggest_4_directions() {
 
     // Valid application of all 13 PatchOps
     let ops = vec![
-        PatchOp::SetFontSize { slide_id: "s1".into(), node_id: "t".into(), size_pt: 30.0 },
-        PatchOp::ScaleFontSize { slide_id: "s1".into(), node_id: "sub".into(), factor: 0.85, min_pt: 12.0 },
-        PatchOp::SetLineHeight { slide_id: "s1".into(), node_id: "b".into(), line_height: 1.25 },
-        PatchOp::SetHeight { slide_id: "s1".into(), node_id: "abs".into(), height: Dim::Pt(50.0) },
-        PatchOp::SetWidth { slide_id: "s1".into(), node_id: "abs".into(), width: Dim::Pt(120.0) },
-        PatchOp::SetPadding { slide_id: "s1".into(), node_id: "card".into(), padding: Edges::uniform(8.0) },
-        PatchOp::SetGap { slide_id: "s1".into(), node_id: "card".into(), gap_pt: 4.0 },
-        PatchOp::SetGap { slide_id: "s1".into(), node_id: "cards".into(), gap_pt: 6.0 },
-        PatchOp::SetGap { slide_id: "s1".into(), node_id: "bl".into(), gap_pt: 3.0 },
-        PatchOp::SetPosition { slide_id: "s1".into(), node_id: "abs".into(), x_pt: 30.0, y_pt: 40.0 },
-        PatchOp::SetTextColor { slide_id: "s1".into(), node_id: "b".into(), color: HexColor::from("#1E293B") },
-        PatchOp::SetBackgroundColor { slide_id: "s1".into(), node_id: "card".into(), color: Fill::Solid(HexColor::from("#FFFFFF")) },
-        PatchOp::ReplaceText { slide_id: "s1".into(), node_id: "b".into(), text: "New".into() },
-        PatchOp::ReplaceText { slide_id: "s1".into(), node_id: "dec".into(), text: "new-badge".into() },
-        PatchOp::SetBullets { slide_id: "s1".into(), node_id: "bl".into(), items: vec!["a".into(), "b".into()] },
-        PatchOp::SetConstraints { slide_id: "s1".into(), node_id: "abs".into(), constraints: NodeConstraints { allow_overflow: true, ..Default::default() } },
+        PatchOp::SetFontSize {
+            slide_id: "s1".into(),
+            node_id: "t".into(),
+            size_pt: 30.0,
+        },
+        PatchOp::ScaleFontSize {
+            slide_id: "s1".into(),
+            node_id: "sub".into(),
+            factor: 0.85,
+            min_pt: 12.0,
+        },
+        PatchOp::SetLineHeight {
+            slide_id: "s1".into(),
+            node_id: "b".into(),
+            line_height: 1.25,
+        },
+        PatchOp::SetHeight {
+            slide_id: "s1".into(),
+            node_id: "abs".into(),
+            height: Dim::Pt(50.0),
+        },
+        PatchOp::SetWidth {
+            slide_id: "s1".into(),
+            node_id: "abs".into(),
+            width: Dim::Pt(120.0),
+        },
+        PatchOp::SetPadding {
+            slide_id: "s1".into(),
+            node_id: "card".into(),
+            padding: Edges::uniform(8.0),
+        },
+        PatchOp::SetGap {
+            slide_id: "s1".into(),
+            node_id: "card".into(),
+            gap_pt: 4.0,
+        },
+        PatchOp::SetGap {
+            slide_id: "s1".into(),
+            node_id: "cards".into(),
+            gap_pt: 6.0,
+        },
+        PatchOp::SetGap {
+            slide_id: "s1".into(),
+            node_id: "bl".into(),
+            gap_pt: 3.0,
+        },
+        PatchOp::SetPosition {
+            slide_id: "s1".into(),
+            node_id: "abs".into(),
+            x_pt: 30.0,
+            y_pt: 40.0,
+        },
+        PatchOp::SetTextColor {
+            slide_id: "s1".into(),
+            node_id: "b".into(),
+            color: HexColor::from("#1E293B"),
+        },
+        PatchOp::SetBackgroundColor {
+            slide_id: "s1".into(),
+            node_id: "card".into(),
+            color: Fill::Solid(HexColor::from("#FFFFFF")),
+        },
+        PatchOp::ReplaceText {
+            slide_id: "s1".into(),
+            node_id: "b".into(),
+            text: "New".into(),
+        },
+        PatchOp::ReplaceText {
+            slide_id: "s1".into(),
+            node_id: "dec".into(),
+            text: "new-badge".into(),
+        },
+        PatchOp::SetBullets {
+            slide_id: "s1".into(),
+            node_id: "bl".into(),
+            items: vec!["a".into(), "b".into()],
+        },
+        PatchOp::SetConstraints {
+            slide_id: "s1".into(),
+            node_id: "abs".into(),
+            constraints: NodeConstraints {
+                allow_overflow: true,
+                ..Default::default()
+            },
+        },
     ];
     deck = apply_patches(&deck, &ops).unwrap();
 
     // Error variants
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetFontSize { slide_id: "nope".into(), node_id: "t".into(), size_pt: 20.0 }]), Err(PatchError::SlideNotFound(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetFontSize { slide_id: "s1".into(), node_id: "nope".into(), size_pt: 20.0 }]), Err(PatchError::NodeNotFound { .. })));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetFontSize { slide_id: "s1".into(), node_id: "t".into(), size_pt: f32::NAN }]), Err(PatchError::InvalidValue(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::ScaleFontSize { slide_id: "s1".into(), node_id: "t".into(), factor: -1.0, min_pt: 10.0 }]), Err(PatchError::InvalidValue(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::ScaleFontSize { slide_id: "s1".into(), node_id: "card".into(), factor: 0.9, min_pt: 10.0 }]), Err(PatchError::UnsupportedNodeKind { .. })));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetLineHeight { slide_id: "s1".into(), node_id: "b".into(), line_height: 9.0 }]), Err(PatchError::InvalidValue(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetHeight { slide_id: "s1".into(), node_id: "locked".into(), height: Dim::Pt(20.0) }]), Err(PatchError::SizeLocked(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetWidth { slide_id: "s1".into(), node_id: "locked".into(), width: Dim::Pt(20.0) }]), Err(PatchError::SizeLocked(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetPadding { slide_id: "s1".into(), node_id: "b".into(), padding: Edges { top: -1.0, ..Edges::default() } }]), Err(PatchError::InvalidValue(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetGap { slide_id: "s1".into(), node_id: "b".into(), gap_pt: -1.0 }]), Err(PatchError::InvalidValue(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetGap { slide_id: "s1".into(), node_id: "b".into(), gap_pt: 2.0 }]), Err(PatchError::UnsupportedNodeKind { .. })));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetPosition { slide_id: "s1".into(), node_id: "abs".into(), x_pt: f32::INFINITY, y_pt: 0.0 }]), Err(PatchError::InvalidValue(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetPosition { slide_id: "s1".into(), node_id: "locked".into(), x_pt: 0.0, y_pt: 0.0 }]), Err(PatchError::PositionLocked(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetPosition { slide_id: "s1".into(), node_id: "b".into(), x_pt: 0.0, y_pt: 0.0 }]), Err(PatchError::UnsupportedNodeKind { .. })));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetTextColor { slide_id: "s1".into(), node_id: "b".into(), color: HexColor::from("bad") }]), Err(PatchError::InvalidValue(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetBackgroundColor { slide_id: "s1".into(), node_id: "b".into(), color: Fill::Solid(HexColor::from("bad")) }]), Err(PatchError::InvalidValue(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::ReplaceText { slide_id: "s1".into(), node_id: "locked".into(), text: "x".into() }]), Err(PatchError::TextLocked(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::ReplaceText { slide_id: "s1".into(), node_id: "card".into(), text: "x".into() }]), Err(PatchError::UnsupportedNodeKind { .. })));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetBullets { slide_id: "s1".into(), node_id: "locked-bl".into(), items: vec![] }]), Err(PatchError::TextLocked(_))));
-    assert!(matches!(apply_patches(&deck, &[PatchOp::SetBullets { slide_id: "s1".into(), node_id: "b".into(), items: vec![] }]), Err(PatchError::UnsupportedNodeKind { .. })));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetFontSize {
+                slide_id: "nope".into(),
+                node_id: "t".into(),
+                size_pt: 20.0
+            }]
+        ),
+        Err(PatchError::SlideNotFound(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetFontSize {
+                slide_id: "s1".into(),
+                node_id: "nope".into(),
+                size_pt: 20.0
+            }]
+        ),
+        Err(PatchError::NodeNotFound { .. })
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetFontSize {
+                slide_id: "s1".into(),
+                node_id: "t".into(),
+                size_pt: f32::NAN
+            }]
+        ),
+        Err(PatchError::InvalidValue(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::ScaleFontSize {
+                slide_id: "s1".into(),
+                node_id: "t".into(),
+                factor: -1.0,
+                min_pt: 10.0
+            }]
+        ),
+        Err(PatchError::InvalidValue(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::ScaleFontSize {
+                slide_id: "s1".into(),
+                node_id: "card".into(),
+                factor: 0.9,
+                min_pt: 10.0
+            }]
+        ),
+        Err(PatchError::UnsupportedNodeKind { .. })
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetLineHeight {
+                slide_id: "s1".into(),
+                node_id: "b".into(),
+                line_height: 9.0
+            }]
+        ),
+        Err(PatchError::InvalidValue(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetHeight {
+                slide_id: "s1".into(),
+                node_id: "locked".into(),
+                height: Dim::Pt(20.0)
+            }]
+        ),
+        Err(PatchError::SizeLocked(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetWidth {
+                slide_id: "s1".into(),
+                node_id: "locked".into(),
+                width: Dim::Pt(20.0)
+            }]
+        ),
+        Err(PatchError::SizeLocked(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetPadding {
+                slide_id: "s1".into(),
+                node_id: "b".into(),
+                padding: Edges {
+                    top: -1.0,
+                    ..Edges::default()
+                }
+            }]
+        ),
+        Err(PatchError::InvalidValue(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetGap {
+                slide_id: "s1".into(),
+                node_id: "b".into(),
+                gap_pt: -1.0
+            }]
+        ),
+        Err(PatchError::InvalidValue(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetGap {
+                slide_id: "s1".into(),
+                node_id: "b".into(),
+                gap_pt: 2.0
+            }]
+        ),
+        Err(PatchError::UnsupportedNodeKind { .. })
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetPosition {
+                slide_id: "s1".into(),
+                node_id: "abs".into(),
+                x_pt: f32::INFINITY,
+                y_pt: 0.0
+            }]
+        ),
+        Err(PatchError::InvalidValue(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetPosition {
+                slide_id: "s1".into(),
+                node_id: "locked".into(),
+                x_pt: 0.0,
+                y_pt: 0.0
+            }]
+        ),
+        Err(PatchError::PositionLocked(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetPosition {
+                slide_id: "s1".into(),
+                node_id: "b".into(),
+                x_pt: 0.0,
+                y_pt: 0.0
+            }]
+        ),
+        Err(PatchError::UnsupportedNodeKind { .. })
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetTextColor {
+                slide_id: "s1".into(),
+                node_id: "b".into(),
+                color: HexColor::from("bad")
+            }]
+        ),
+        Err(PatchError::InvalidValue(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetBackgroundColor {
+                slide_id: "s1".into(),
+                node_id: "b".into(),
+                color: Fill::Solid(HexColor::from("bad"))
+            }]
+        ),
+        Err(PatchError::InvalidValue(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::ReplaceText {
+                slide_id: "s1".into(),
+                node_id: "locked".into(),
+                text: "x".into()
+            }]
+        ),
+        Err(PatchError::TextLocked(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::ReplaceText {
+                slide_id: "s1".into(),
+                node_id: "card".into(),
+                text: "x".into()
+            }]
+        ),
+        Err(PatchError::UnsupportedNodeKind { .. })
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetBullets {
+                slide_id: "s1".into(),
+                node_id: "locked-bl".into(),
+                items: vec![]
+            }]
+        ),
+        Err(PatchError::TextLocked(_))
+    ));
+    assert!(matches!(
+        apply_patches(
+            &deck,
+            &[PatchOp::SetBullets {
+                slide_id: "s1".into(),
+                node_id: "b".into(),
+                items: vec![]
+            }]
+        ),
+        Err(PatchError::UnsupportedNodeKind { .. })
+    ));
 
     // suggest_patches: horizontal overflow, all 4 clip edges, ancestor expansion, and overlap pushed near bottom-right corner
     let clip_deck = Deck {
@@ -411,7 +934,10 @@ fn patch_all_13_ops_errors_and_suggest_4_directions() {
         meta: DeckMeta::default(),
         canvas: Canvas::widescreen_16_9(),
         theme: Theme::default(),
-        constraints: DeckConstraints { check_safe_margin: true, ..Default::default() },
+        constraints: DeckConstraints {
+            check_safe_margin: true,
+            ..Default::default()
+        },
         line_spacing_mode: LineSpacingMode::ExactPt,
         slides: vec![Slide {
             id: "s".into(),
@@ -422,27 +948,137 @@ fn patch_all_13_ops_errors_and_suggest_4_directions() {
             layout_name: None,
             layout: ContainerLayout::default(),
             nodes: vec![
-                Node { placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: -10.0, y_pt: -10.0 }, width: Dim::Pt(80.0), height: Dim::Pt(30.0), ..node("cl-tl", NodeKind::Body { text: "TL".into(), runs: vec![], role: TextRole::Body, text_style: None }) },
-                Node { placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: 920.0, y_pt: 520.0 }, width: Dim::Pt(80.0), height: Dim::Pt(40.0), ..node("cl-br", NodeKind::Body { text: "BR".into(), runs: vec![], role: TextRole::Body, text_style: None }) },
-                Node { placement: Placement::Absolute { anchor: Anchor::SafeArea, x_pt: 100.0, y_pt: 100.0 }, width: Dim::Pt(40.0), height: Dim::Pt(24.0), ..node("hov", NodeKind::Body { text: "VeryLongUnwrappedSingleLineToken".into(), runs: vec![], role: TextRole::Body, text_style: Some(TextStyleOverride { wrap: Some(TextWrap::None), ..Default::default() }) }) },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: -10.0,
+                        y_pt: -10.0,
+                    },
+                    width: Dim::Pt(80.0),
+                    height: Dim::Pt(30.0),
+                    ..node(
+                        "cl-tl",
+                        NodeKind::Body {
+                            text: "TL".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
+                },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: 920.0,
+                        y_pt: 520.0,
+                    },
+                    width: Dim::Pt(80.0),
+                    height: Dim::Pt(40.0),
+                    ..node(
+                        "cl-br",
+                        NodeKind::Body {
+                            text: "BR".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
+                },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::SafeArea,
+                        x_pt: 100.0,
+                        y_pt: 100.0,
+                    },
+                    width: Dim::Pt(40.0),
+                    height: Dim::Pt(24.0),
+                    ..node(
+                        "hov",
+                        NodeKind::Body {
+                            text: "VeryLongUnwrappedSingleLineToken".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: Some(TextStyleOverride {
+                                wrap: Some(TextWrap::None),
+                                ..Default::default()
+                            }),
+                        },
+                    )
+                },
                 // Anchor near bottom-right of safe area so mover must shift up or left!
-                Node { placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: 780.0, y_pt: 440.0 }, width: Dim::Pt(120.0), height: Dim::Pt(60.0), constraints: NodeConstraints { lock_position: true, ..Default::default() }, ..node("pin", NodeKind::Body { text: "Pin".into(), runs: vec![], role: TextRole::Body, text_style: None }) },
-                Node { placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: 760.0, y_pt: 430.0 }, width: Dim::Pt(120.0), height: Dim::Pt(60.0), ..node("mv", NodeKind::Body { text: "Mv".into(), runs: vec![], role: TextRole::Body, text_style: None }) },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: 780.0,
+                        y_pt: 440.0,
+                    },
+                    width: Dim::Pt(120.0),
+                    height: Dim::Pt(60.0),
+                    constraints: NodeConstraints {
+                        lock_position: true,
+                        ..Default::default()
+                    },
+                    ..node(
+                        "pin",
+                        NodeKind::Body {
+                            text: "Pin".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
+                },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: 760.0,
+                        y_pt: 430.0,
+                    },
+                    width: Dim::Pt(120.0),
+                    height: Dim::Pt(60.0),
+                    ..node(
+                        "mv",
+                        NodeKind::Body {
+                            text: "Mv".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
+                },
                 // Unlocked fixed-height card with overflowing bullet at min_font_pt
                 Node {
-                    placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: 200.0, y_pt: 160.0 },
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: 200.0,
+                        y_pt: 160.0,
+                    },
                     width: Dim::Pt(220.0),
                     height: Dim::Pt(30.0),
-                    ..node("anc", NodeKind::Container {
-                        layout: ContainerLayout::default(),
-                        children: vec![node("child-bl", NodeKind::BulletList {
-                            items: vec!["Line one with text".into(), "Line two with text".into(), "Line three with text".into()],
-                            marker: BulletMarker::Disc,
-                            item_gap_pt: 10.0,
-                            indent_pt: 12.0,
-                            text_style: Some(TextStyleOverride { size_pt: Some(12.0), line_height: Some(1.6), ..Default::default() }),
-                        })],
-                    })
+                    ..node(
+                        "anc",
+                        NodeKind::Container {
+                            layout: ContainerLayout::default(),
+                            children: vec![node(
+                                "child-bl",
+                                NodeKind::BulletList {
+                                    items: vec![
+                                        "Line one with text".into(),
+                                        "Line two with text".into(),
+                                        "Line three with text".into(),
+                                    ],
+                                    marker: BulletMarker::Disc,
+                                    item_gap_pt: 10.0,
+                                    indent_pt: 12.0,
+                                    text_style: Some(TextStyleOverride {
+                                        size_pt: Some(12.0),
+                                        line_height: Some(1.6),
+                                        ..Default::default()
+                                    }),
+                                },
+                            )],
+                        },
+                    )
                 },
             ],
             connectors: Vec::new(),
@@ -457,16 +1093,54 @@ fn patch_all_13_ops_errors_and_suggest_4_directions() {
     let res = layout_deck(&clip_deck, &mut meas).unwrap();
     let rep = critique_deck(&clip_deck, &res);
     let suggested = suggest_patches(&clip_deck, &res, &rep);
-    assert!(suggested.iter().any(|o| matches!(o, PatchOp::SetWidth { node_id, .. } if node_id == "hov")));
-    assert!(suggested.iter().any(|o| matches!(o, PatchOp::SetPosition { node_id, .. } if node_id == "mv")));
-    assert!(suggested.iter().any(|o| matches!(o, PatchOp::SetPosition { node_id, .. } if node_id == "cl-tl")));
-    assert!(suggested.iter().any(|o| matches!(o, PatchOp::SetPosition { node_id, .. } if node_id == "cl-br")));
-    assert!(suggested.iter().any(|o| matches!(o, PatchOp::SetHeight { node_id, .. } if node_id == "anc")));
+    assert!(
+        suggested
+            .iter()
+            .any(|o| matches!(o, PatchOp::SetWidth { node_id, .. } if node_id == "hov"))
+    );
+    assert!(
+        suggested
+            .iter()
+            .any(|o| matches!(o, PatchOp::SetPosition { node_id, .. } if node_id == "mv"))
+    );
+    assert!(
+        suggested
+            .iter()
+            .any(|o| matches!(o, PatchOp::SetPosition { node_id, .. } if node_id == "cl-tl"))
+    );
+    assert!(
+        suggested
+            .iter()
+            .any(|o| matches!(o, PatchOp::SetPosition { node_id, .. } if node_id == "cl-br"))
+    );
+    assert!(
+        suggested
+            .iter()
+            .any(|o| matches!(o, PatchOp::SetHeight { node_id, .. } if node_id == "anc"))
+    );
 
     // pipeline run_pipeline (auto_patch=false + auto_patch=true + cherry-pick + format_font_report)
-    let r0 = run_pipeline(clip_deck.clone(), &mut meas, &LoopOptions { auto_patch: false, max_iters: 0, stop_on_zero_errors: false }).unwrap();
+    let r0 = run_pipeline(
+        clip_deck.clone(),
+        &mut meas,
+        &LoopOptions {
+            auto_patch: false,
+            max_iters: 0,
+            stop_on_zero_errors: false,
+        },
+    )
+    .unwrap();
     assert_eq!(r0.iterations, 1);
-    let r1 = run_pipeline(clip_deck, &mut meas, &LoopOptions { auto_patch: true, max_iters: 6, stop_on_zero_errors: false }).unwrap();
+    let r1 = run_pipeline(
+        clip_deck,
+        &mut meas,
+        &LoopOptions {
+            auto_patch: true,
+            max_iters: 6,
+            stop_on_zero_errors: false,
+        },
+    )
+    .unwrap();
     assert!(r1.iterations >= 2);
     assert!(!r1.applied_patches.is_empty());
 
@@ -482,12 +1156,38 @@ fn patch_all_13_ops_errors_and_suggest_4_directions() {
     let full_rep = format_font_report(
         &summary,
         &[
-            EffectiveFontUsage { family: "Segoe UI".into(), post_script_name: "SegoeUI".into(), weight: 400, style: "normal".into(), source: "s.ttf".into(), glyph_count: 10, is_fallback: false },
-            EffectiveFontUsage { family: "Arial".into(), post_script_name: "Arial".into(), weight: 400, style: "normal".into(), source: "a.ttf".into(), glyph_count: 2, is_fallback: true },
+            EffectiveFontUsage {
+                family: "Segoe UI".into(),
+                post_script_name: "SegoeUI".into(),
+                weight: 400,
+                style: "normal".into(),
+                source: "s.ttf".into(),
+                glyph_count: 10,
+                is_fallback: false,
+            },
+            EffectiveFontUsage {
+                family: "Arial".into(),
+                post_script_name: "Arial".into(),
+                weight: 400,
+                style: "normal".into(),
+                source: "a.ttf".into(),
+                glyph_count: 2,
+                is_fallback: true,
+            },
         ],
-        &[MissingGlyphRecord { slide_id: Some("s".into()), node_id: Some("n".into()), character: "\u{E000}".into(), codepoint: "U+E000".into(), requested_family: "Segoe UI".into() }],
+        &[MissingGlyphRecord {
+            slide_id: Some("s".into()),
+            node_id: Some("n".into()),
+            character: "\u{E000}".into(),
+            codepoint: "U+E000".into(),
+            requested_family: "Segoe UI".into(),
+        }],
     );
-    assert!(full_rep.contains("primary") && full_rep.contains("fallback") && full_rep.contains("U+E000"));
+    assert!(
+        full_rep.contains("primary")
+            && full_rep.contains("fallback")
+            && full_rep.contains("U+E000")
+    );
 }
 
 #[test]
@@ -497,7 +1197,10 @@ fn security_ir_and_measure_edge_branches() {
     fs::create_dir_all(&sub).unwrap();
     let f = sub.join("ok.txt");
     write_file_atomic(&f, b"hello").unwrap();
-    assert!(matches!(read_file_bounded(&f, 2), Err(SecurityError::FileTooLarge { .. })));
+    assert!(matches!(
+        read_file_bounded(&f, 2),
+        Err(SecurityError::FileTooLarge { .. })
+    ));
     assert!(resolve_asset_path("assets/ok.txt", &td, Some(&sub)).is_ok());
     assert!(resolve_asset_path("../outside.png", &td, Some(&sub)).is_err());
     assert!(resolve_asset_path("https://evil.example/a.png", &td, None).is_err());
@@ -510,16 +1213,40 @@ fn security_ir_and_measure_edge_branches() {
     assert!(validate_zip_entry_name("C:drive").is_err());
     assert!(resolve_opc_target("ppt/slides/slide1.xml", "../../../../etc/passwd").is_err());
     assert_eq!(owner_part_for_rels("_rels/.rels").as_deref(), Some(""));
-    assert_eq!(owner_part_for_rels("ppt/slides/_rels/slide1.xml.rels").as_deref(), Some("ppt/slides/slide1.xml"));
+    assert_eq!(
+        owner_part_for_rels("ppt/slides/_rels/slide1.xml.rels").as_deref(),
+        Some("ppt/slides/slide1.xml")
+    );
     assert_eq!(owner_part_for_rels("not-a-rels.xml"), None);
 
-    let deep = format!("{}x{}", "<a>".repeat(MAX_XML_DEPTH + 5), "</a>".repeat(MAX_XML_DEPTH + 5));
-    assert!(matches!(reject_xml_dtd_and_check_depth(&deep, "x.xml"), Err(SecurityError::XmlTooDeep { .. })));
+    let deep = format!(
+        "{}x{}",
+        "<a>".repeat(MAX_XML_DEPTH + 5),
+        "</a>".repeat(MAX_XML_DEPTH + 5)
+    );
+    assert!(matches!(
+        reject_xml_dtd_and_check_depth(&deep, "x.xml"),
+        Err(SecurityError::XmlTooDeep { .. })
+    ));
 
-    for bad in ["javascript:alert(1)", "file:///C:/a", "data:text/html,hi", "ftp://x", ""] {
-        assert!(validate_hyperlink_url(bad).is_err(), "expected err for {bad}");
+    for bad in [
+        "javascript:alert(1)",
+        "file:///C:/a",
+        "data:text/html,hi",
+        "ftp://x",
+        "",
+    ] {
+        assert!(
+            validate_hyperlink_url(bad).is_err(),
+            "expected err for {bad}"
+        );
     }
-    for ok in ["https://example.com", "http://example.com", "mailto:a@b.com", "#slide-1"] {
+    for ok in [
+        "https://example.com",
+        "http://example.com",
+        "mailto:a@b.com",
+        "#slide-1",
+    ] {
         assert!(validate_hyperlink_url(ok).is_ok(), "expected ok for {ok}");
     }
 
@@ -527,7 +1254,11 @@ fn security_ir_and_measure_edge_branches() {
     let mut bomb = Cursor::new(Vec::new());
     {
         let mut zw = ZipWriter::new(&mut bomb);
-        zw.start_file("zeros.bin", SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)).unwrap();
+        zw.start_file(
+            "zeros.bin",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+        )
+        .unwrap();
         zw.write_all(&vec![0u8; 2 * 1024 * 1024]).unwrap();
         zw.finish().unwrap();
     }
@@ -539,7 +1270,14 @@ fn security_ir_and_measure_edge_branches() {
     let mut d = Deck {
         schema_version: "0.2.0".into(),
         meta: DeckMeta::default(),
-        canvas: Canvas { width_pt: 720.0, height_pt: 540.0, aspect_ratio: AspectRatio::Standard4x3, safe_margin: Edges::uniform(24.0), preset: None, auto_height: false },
+        canvas: Canvas {
+            width_pt: 720.0,
+            height_pt: 540.0,
+            aspect_ratio: AspectRatio::Standard4x3,
+            safe_margin: Edges::uniform(24.0),
+            preset: None,
+            auto_height: false,
+        },
         theme: Theme::default(),
         constraints: DeckConstraints::default(),
         line_spacing_mode: LineSpacingMode::ExactPt,
@@ -555,7 +1293,15 @@ fn security_ir_and_measure_edge_branches() {
     d.slides.push(Slide {
         id: "s".into(),
         title: None,
-        background: Some(Fill::Gradient(LinearGradient { gradient: GradientSpec { angle_deg: 0.0, stops: vec![GradientStop { pos: 0.0, color: HexColor::from("#000000") }] } })),
+        background: Some(Fill::Gradient(LinearGradient {
+            gradient: GradientSpec {
+                angle_deg: 0.0,
+                stops: vec![GradientStop {
+                    pos: 0.0,
+                    color: HexColor::from("#000000"),
+                }],
+            },
+        })),
         pattern: None,
         safe_margin: None,
         layout_name: None,
@@ -570,14 +1316,44 @@ fn security_ir_and_measure_edge_branches() {
     });
     assert!(d.validate().is_err());
     d.slides[0].background = None;
-    d.slides[0].nodes.push(node("c0", NodeKind::Cards { columns: 0, gap_pt: 8.0, row_gap_pt: None, card_style: None, children: vec![] }));
+    d.slides[0].nodes.push(node(
+        "c0",
+        NodeKind::Cards {
+            columns: 0,
+            gap_pt: 8.0,
+            row_gap_pt: None,
+            card_style: None,
+            children: vec![],
+        },
+    ));
     assert!(d.validate().is_err());
 
     // CosmicMeasurer errors + missing glyph recording (.notdef)
-    assert!(CosmicMeasurer::new(FontConfig { font_dirs: vec![td.join("no-such-dir")], allow_system_fonts: false, ..Default::default() }).is_err());
-    assert!(CosmicMeasurer::new(FontConfig { font_dirs: vec![], allow_system_fonts: false, ..Default::default() }).is_err());
+    assert!(
+        CosmicMeasurer::new(FontConfig {
+            font_dirs: vec![td.join("no-such-dir")],
+            allow_system_fonts: false,
+            ..Default::default()
+        })
+        .is_err()
+    );
+    assert!(
+        CosmicMeasurer::new(FontConfig {
+            font_dirs: vec![],
+            allow_system_fonts: false,
+            ..Default::default()
+        })
+        .is_err()
+    );
     if let Some(mut cm) = mounted_measurer() {
-        let _ = cm.measure_text("Hello \u{0378}", &TextStyle::default(), &Theme::default(), Some(200.0), true, Some(("s", "n")));
+        let _ = cm.measure_text(
+            "Hello \u{0378}",
+            &TextStyle::default(),
+            &Theme::default(),
+            Some(200.0),
+            true,
+            Some(("s", "n")),
+        );
         assert!(!cm.missing_glyphs().is_empty());
         assert!(!cm.effective_fonts().is_empty());
         cm.reset_usage();
@@ -603,50 +1379,222 @@ fn full_matrix_render_export_and_ops_coverage() {
         &deck,
         &mut meas,
         &mut assets,
-        &LayoutOptions { base_dir: manifest.join("examples"), asset_root: Some(manifest.join("examples")) },
+        &LayoutOptions {
+            base_dir: manifest.join("examples"),
+            asset_root: Some(manifest.join("examples")),
+        },
     )
     .unwrap();
     let rep = critique_deck(&deck, &resolved);
 
     // Parallel multi-slide PNG render (fast + balanced) + single-slide render_slide_png + thumbnail grid
     let td = temp_dir("matrix");
-    let paths_fast = render_deck_pngs(&resolved, &mut meas, &assets, Some(&rep), &td.join("fast"), &RenderOptions { scale: 0.75, draw_safe_margin: true, draw_critique_overlay: true, fast_png: true, quantize_png: false }).unwrap();
+    let paths_fast = render_deck_pngs(
+        &resolved,
+        &mut meas,
+        &assets,
+        Some(&rep),
+        &td.join("fast"),
+        &RenderOptions {
+            scale: 0.75,
+            draw_safe_margin: true,
+            draw_critique_overlay: true,
+            fast_png: true,
+            quantize_png: false,
+        },
+    )
+    .unwrap();
     assert_eq!(paths_fast.len(), 5);
-    let paths_bal = render_deck_pngs(&resolved, &mut meas, &assets, None, &td.join("bal"), &RenderOptions { scale: 0.5, draw_safe_margin: false, draw_critique_overlay: false, fast_png: false, quantize_png: false }).unwrap();
+    let paths_bal = render_deck_pngs(
+        &resolved,
+        &mut meas,
+        &assets,
+        None,
+        &td.join("bal"),
+        &RenderOptions {
+            scale: 0.5,
+            draw_safe_margin: false,
+            draw_critique_overlay: false,
+            fast_png: false,
+            quantize_png: false,
+        },
+    )
+    .unwrap();
     assert_eq!(paths_bal.len(), 5);
-    let one = render_slide_png(&resolved.slides[0], &resolved.canvas, &resolved.theme, &mut meas, None, &RenderOptions { scale: 0.5, ..Default::default() }).unwrap();
+    let one = render_slide_png(
+        &resolved.slides[0],
+        &resolved.canvas,
+        &resolved.theme,
+        &mut meas,
+        None,
+        &RenderOptions {
+            scale: 0.5,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert!(one.starts_with(b"\x89PNG\r\n\x1a\n"));
 
     // Invalid pixmap size guard
     let huge = Canvas::from_dimensions(20_000.0, 20_000.0);
-    assert!(matches!(render_slide_png(&resolved.slides[0], &huge, &resolved.theme, &mut meas, None, &RenderOptions::default()), Err(RenderError::InvalidPixmapSize { .. })));
+    assert!(matches!(
+        render_slide_png(
+            &resolved.slides[0],
+            &huge,
+            &resolved.theme,
+            &mut meas,
+            None,
+            &RenderOptions::default()
+        ),
+        Err(RenderError::InvalidPixmapSize { .. })
+    ));
 
     // Render all 6 critique overlay variants explicitly
     let synth_issues = [
-        CritiqueIssue { slide_id: "shapes".into(), slide_index: 0, node_id: Some("d-rect".into()), severity: Severity::Error, message: "ov".into(), suggestion: None, detail: IssueDetail::TextOverflow { overflow_pt: 20.0, axis: OverflowAxis::Vertical, content_size_pt: 100.0, box_size_pt: 80.0, is_parity_warning: false } },
-        CritiqueIssue { slide_id: "shapes".into(), slide_index: 0, node_id: Some("d-rrect".into()), severity: Severity::Error, message: "lap".into(), suggestion: None, detail: IssueDetail::ElementOverlap { pair: ["d-rect".into(), "d-rrect".into()], overlap_area_pt2: 100.0, overlap_rect: Rect::new(50.0, 50.0, 20.0, 20.0), overlap_ratio_min: 0.2, caused_by_overflow: false } },
-        CritiqueIssue { slide_id: "shapes".into(), slide_index: 0, node_id: Some("d-pill".into()), severity: Severity::Error, message: "clip".into(), suggestion: None, detail: IssueDetail::ClippedSlide { edge: SlideEdge::Right, clip_pt: 5.0, boundary: ClipBoundary::Canvas } },
-        CritiqueIssue { slide_id: "shapes".into(), slide_index: 0, node_id: Some("d-ellipse".into()), severity: Severity::Warning, message: "small".into(), suggestion: None, detail: IssueDetail::FontTooSmall { actual_pt: 8.0, min_pt: 12.0, role: "body".into() } },
-        CritiqueIssue { slide_id: "shapes".into(), slide_index: 0, node_id: Some("d-tri".into()), severity: Severity::Warning, message: "low".into(), suggestion: None, detail: IssueDetail::LowContrast { fg: "#CCCCCC".into(), bg: "#FFFFFF".into(), ratio: 1.5, min_ratio: 4.5, is_large_text: false } },
-        CritiqueIssue { slide_id: "shapes".into(), slide_index: 0, node_id: None, severity: Severity::Warning, message: "dense".into(), suggestion: None, detail: IssueDetail::DensityTooHigh { coverage_pct: 90.0, target_range: [20.0, 72.0], occupied_area_pt2: 100.0, reference_area_pt2: 110.0 } },
+        CritiqueIssue {
+            slide_id: "shapes".into(),
+            slide_index: 0,
+            node_id: Some("d-rect".into()),
+            severity: Severity::Error,
+            message: "ov".into(),
+            suggestion: None,
+            detail: IssueDetail::TextOverflow {
+                overflow_pt: 20.0,
+                axis: OverflowAxis::Vertical,
+                content_size_pt: 100.0,
+                box_size_pt: 80.0,
+                is_parity_warning: false,
+            },
+        },
+        CritiqueIssue {
+            slide_id: "shapes".into(),
+            slide_index: 0,
+            node_id: Some("d-rrect".into()),
+            severity: Severity::Error,
+            message: "lap".into(),
+            suggestion: None,
+            detail: IssueDetail::ElementOverlap {
+                pair: ["d-rect".into(), "d-rrect".into()],
+                overlap_area_pt2: 100.0,
+                overlap_rect: Rect::new(50.0, 50.0, 20.0, 20.0),
+                overlap_ratio_min: 0.2,
+                caused_by_overflow: false,
+            },
+        },
+        CritiqueIssue {
+            slide_id: "shapes".into(),
+            slide_index: 0,
+            node_id: Some("d-pill".into()),
+            severity: Severity::Error,
+            message: "clip".into(),
+            suggestion: None,
+            detail: IssueDetail::ClippedSlide {
+                edge: SlideEdge::Right,
+                clip_pt: 5.0,
+                boundary: ClipBoundary::Canvas,
+            },
+        },
+        CritiqueIssue {
+            slide_id: "shapes".into(),
+            slide_index: 0,
+            node_id: Some("d-ellipse".into()),
+            severity: Severity::Warning,
+            message: "small".into(),
+            suggestion: None,
+            detail: IssueDetail::FontTooSmall {
+                actual_pt: 8.0,
+                min_pt: 12.0,
+                role: "body".into(),
+            },
+        },
+        CritiqueIssue {
+            slide_id: "shapes".into(),
+            slide_index: 0,
+            node_id: Some("d-tri".into()),
+            severity: Severity::Warning,
+            message: "low".into(),
+            suggestion: None,
+            detail: IssueDetail::LowContrast {
+                fg: "#CCCCCC".into(),
+                bg: "#FFFFFF".into(),
+                ratio: 1.5,
+                min_ratio: 4.5,
+                is_large_text: false,
+            },
+        },
+        CritiqueIssue {
+            slide_id: "shapes".into(),
+            slide_index: 0,
+            node_id: None,
+            severity: Severity::Warning,
+            message: "dense".into(),
+            suggestion: None,
+            detail: IssueDetail::DensityTooHigh {
+                coverage_pct: 90.0,
+                target_range: [20.0, 72.0],
+                occupied_area_pt2: 100.0,
+                reference_area_pt2: 110.0,
+            },
+        },
     ];
     let refs: Vec<&CritiqueIssue> = synth_issues.iter().collect();
-    let _ = render_slide_png(&resolved.slides[0], &resolved.canvas, &resolved.theme, &mut meas, Some(&refs), &RenderOptions { scale: 0.5, draw_safe_margin: true, draw_critique_overlay: true, fast_png: true, quantize_png: false }).unwrap();
-    let grid = render_thumbnail_grid(&resolved, &mut meas, &assets, &ThumbnailOptions { cols: 2, thumb_width_px: 200, gap_px: 10, fast_png: false, quantize_png: false }).unwrap();
+    let _ = render_slide_png(
+        &resolved.slides[0],
+        &resolved.canvas,
+        &resolved.theme,
+        &mut meas,
+        Some(&refs),
+        &RenderOptions {
+            scale: 0.5,
+            draw_safe_margin: true,
+            draw_critique_overlay: true,
+            fast_png: true,
+            quantize_png: false,
+        },
+    )
+    .unwrap();
+    let grid = render_thumbnail_grid(
+        &resolved,
+        &mut meas,
+        &assets,
+        &ThumbnailOptions {
+            cols: 2,
+            thumb_width_px: 200,
+            gap_px: 10,
+            fast_png: false,
+            quantize_png: false,
+        },
+    )
+    .unwrap();
     assert!(grid.starts_with(b"\x89PNG\r\n\x1a\n"));
 
     // Export PPTX, validate, read back, and check dark-card slide kept masterClrMapping + hidden slide has show="0"
-    let (pptx, erep) = export_pptx_to_bytes_with_assets(&resolved, &assets, &ExportOptions::default()).unwrap();
+    let (pptx, erep) =
+        export_pptx_to_bytes_with_assets(&resolved, &assets, &ExportOptions::default()).unwrap();
     assert_eq!(erep.slide_count, 5);
     assert_eq!(erep.charts_written, 8);
     let vr = validate_pptx_bytes(&pptx).unwrap();
-    assert!(vr.valid && vr.warnings.is_empty(), "e={:?} w={:?}", vr.errors, vr.warnings);
+    assert!(
+        vr.valid && vr.warnings.is_empty(),
+        "e={:?} w={:?}",
+        vr.errors,
+        vr.warnings
+    );
     let mut z = ZipArchive::new(Cursor::new(&pptx)).unwrap();
     let mut s4 = String::new();
-    z.by_name("ppt/slides/slide4.xml").unwrap().read_to_string(&mut s4).unwrap();
-    assert!(s4.contains("a:masterClrMapping"), "dark slide with white-card link must keep masterClrMapping");
+    z.by_name("ppt/slides/slide4.xml")
+        .unwrap()
+        .read_to_string(&mut s4)
+        .unwrap();
+    assert!(
+        s4.contains("a:masterClrMapping"),
+        "dark slide with white-card link must keep masterClrMapping"
+    );
     let mut s5 = String::new();
-    z.by_name("ppt/slides/slide5.xml").unwrap().read_to_string(&mut s5).unwrap();
+    z.by_name("ppt/slides/slide5.xml")
+        .unwrap()
+        .read_to_string(&mut s5)
+        .unwrap();
     assert!(s5.contains("show=\"0\""));
 
     // Round-trip read + single-slide render of imported deck (covers workers==1 branch + imported JPEG/charts/shapes)
@@ -654,15 +1602,38 @@ fn full_matrix_render_export_and_ops_coverage() {
     assert_eq!(loaded.inventory.slide_count, 5);
     let mut single_deck = loaded.resolved.clone();
     single_deck.slides.truncate(1);
-    let _ = render_deck_pngs(&single_deck, &mut meas, &loaded.assets, None, &td.join("one"), &RenderOptions { scale: 0.5, ..Default::default() }).unwrap();
+    let _ = render_deck_pngs(
+        &single_deck,
+        &mut meas,
+        &loaded.assets,
+        None,
+        &td.join("one"),
+        &RenderOptions {
+            scale: 0.5,
+            ..Default::default()
+        },
+    )
+    .unwrap();
 
     // replace split-run {{project}}
     let mut vars = BTreeMap::new();
     vars.insert("project".into(), "RustPPTX-GA".into());
-    let (replaced, rrep) = replace_pptx_bytes(&pptx, &ReplaceSpec { variables: vars, shapes: BTreeMap::new() }).unwrap();
+    let (replaced, rrep) = replace_pptx_bytes(
+        &pptx,
+        &ReplaceSpec {
+            variables: vars,
+            shapes: BTreeMap::new(),
+        },
+    )
+    .unwrap();
     assert!(rrep.variable_replacements >= 2);
     let rloaded = read_pptx_bytes(&replaced, None).unwrap();
-    assert!(rloaded.inventory.slides[3].shapes.iter().any(|s| s.text.contains("RustPPTX-GA")));
+    assert!(
+        rloaded.inventory.slides[3]
+            .shapes
+            .iter()
+            .any(|s| s.text.contains("RustPPTX-GA"))
+    );
 
     // rearrange one_based + error branches + clean + unpack/pack (.DS_Store skipped) + add_slide_pptx
     assert!(rearrange_pptx_bytes(&pptx, &[0], true).is_err());
@@ -679,10 +1650,20 @@ fn full_matrix_render_export_and_ops_coverage() {
     fs::write(unpacked.join(".DS_Store"), b"junk").unwrap();
     let repacked = td.join("rp.pptx");
     pack_pptx(&unpacked, &repacked, true).unwrap();
-    assert!(validate_pptx_bytes(&fs::read(&repacked).unwrap()).unwrap().valid);
+    assert!(
+        validate_pptx_bytes(&fs::read(&repacked).unwrap())
+            .unwrap()
+            .valid
+    );
 
     let added = td.join("add.pptx");
-    add_slide_pptx(&pfile, &added, AddSlideSource::Layout("Blank".into()), Some(1)).unwrap();
+    add_slide_pptx(
+        &pfile,
+        &added,
+        AddSlideSource::Layout("Blank".into()),
+        Some(1),
+    )
+    .unwrap();
     assert!(add_slide_pptx(&pfile, &added, AddSlideSource::Duplicate(99), None).is_err());
 
     // fix_pptx_bytes on all-4-edges clipping + horizontal right-push overlap
@@ -707,11 +1688,79 @@ fn fix_pptx_4_edge_clips_and_right_push_overlap() {
             layout_name: None,
             layout: ContainerLayout::default(),
             nodes: vec![
-                Node { placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: -20.0, y_pt: -15.0 }, width: Dim::Pt(100.0), height: Dim::Pt(30.0), ..node("tl", NodeKind::Body { text: "TL".into(), runs: vec![], role: TextRole::Body, text_style: None }) },
-                Node { placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: 900.0, y_pt: 520.0 }, width: Dim::Pt(100.0), height: Dim::Pt(40.0), ..node("br", NodeKind::Body { text: "BR".into(), runs: vec![], role: TextRole::Body, text_style: None }) },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: -20.0,
+                        y_pt: -15.0,
+                    },
+                    width: Dim::Pt(100.0),
+                    height: Dim::Pt(30.0),
+                    ..node(
+                        "tl",
+                        NodeKind::Body {
+                            text: "TL".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
+                },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: 900.0,
+                        y_pt: 520.0,
+                    },
+                    width: Dim::Pt(100.0),
+                    height: Dim::Pt(40.0),
+                    ..node(
+                        "br",
+                        NodeKind::Body {
+                            text: "BR".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
+                },
                 // Overlapping near bottom so lower box cannot move down -> must push right
-                Node { placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: 80.0, y_pt: 440.0 }, width: Dim::Pt(120.0), height: Dim::Pt(70.0), ..node("o1", NodeKind::Body { text: "O1".into(), runs: vec![], role: TextRole::Body, text_style: None }) },
-                Node { placement: Placement::Absolute { anchor: Anchor::Slide, x_pt: 100.0, y_pt: 460.0 }, width: Dim::Pt(120.0), height: Dim::Pt(60.0), ..node("o2", NodeKind::Body { text: "O2".into(), runs: vec![], role: TextRole::Body, text_style: None }) },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: 80.0,
+                        y_pt: 440.0,
+                    },
+                    width: Dim::Pt(120.0),
+                    height: Dim::Pt(70.0),
+                    ..node(
+                        "o1",
+                        NodeKind::Body {
+                            text: "O1".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
+                },
+                Node {
+                    placement: Placement::Absolute {
+                        anchor: Anchor::Slide,
+                        x_pt: 100.0,
+                        y_pt: 460.0,
+                    },
+                    width: Dim::Pt(120.0),
+                    height: Dim::Pt(60.0),
+                    ..node(
+                        "o2",
+                        NodeKind::Body {
+                            text: "O2".into(),
+                            runs: vec![],
+                            role: TextRole::Body,
+                            text_style: None,
+                        },
+                    )
+                },
             ],
             connectors: Vec::new(),
             notes: None,
@@ -727,6 +1776,12 @@ fn fix_pptx_4_edge_clips_and_right_push_overlap() {
     let (fixed, frep) = fix_pptx_bytes(&bytes, &mut meas, &FixOptions::default()).unwrap();
     assert!(frep.shapes_modified > 0);
     let reloaded = read_pptx_bytes(&fixed, Some(&mut meas)).unwrap();
-    let crep = critique_resolved(&DeckConstraints { check_safe_margin: false, ..Default::default() }, &reloaded.resolved);
+    let crep = critique_resolved(
+        &DeckConstraints {
+            check_safe_margin: false,
+            ..Default::default()
+        },
+        &reloaded.resolved,
+    );
     assert!(crep.summary.error_count < frep.before.summary.error_count);
 }

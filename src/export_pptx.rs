@@ -3,7 +3,7 @@ use crate::assets::{
     sha256_hex,
 };
 use crate::charts::{
-    ChartOverlayShape, build_chart_xlsx, compute_chart_annotation_overlays,
+    ChartOverlayShape, build_chart_xlsx, chart_theme_for_node, compute_chart_annotation_overlays,
     render_chart_xml_with_layout,
 };
 use crate::connectors::{ConnectorSegment, ResolvedConnector};
@@ -13,7 +13,9 @@ use crate::ir::{
     TextAlign, TextRun, TextStyle, TextWrap, TransitionKind, VerticalAlign, pt_to_emu,
     pt_to_hundredths,
 };
-use crate::layout::{ResolvedContent, ResolvedDeck, ResolvedNode, ResolvedSlide, ResolvedTableCell};
+use crate::layout::{
+    ResolvedContent, ResolvedDeck, ResolvedNode, ResolvedSlide, ResolvedTableCell,
+};
 use crate::security::{
     MAX_ZIP_TOTAL_BYTES, SecurityError, ZipBudget, read_file_bounded, read_zip_xml,
     sanitize_xml_text, scan_archive_names, validate_hyperlink_url, write_file_atomic,
@@ -47,8 +49,7 @@ const REL_PACKAGE: &str =
 const REL_HYPERLINK: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
 
-const CT_SLIDE: &str =
-    "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
+const CT_SLIDE: &str = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml";
 const CT_NOTES: &str =
     "application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml";
 const CT_NOTES_MASTER: &str =
@@ -151,31 +152,56 @@ pub fn export_pptx_to_bytes(
 }
 
 #[derive(Debug, Clone)]
-struct RelEntry {
-    id: String,
-    rel_type: String,
-    target: String,
-    external: bool,
+pub(crate) struct RelEntry {
+    pub(crate) id: String,
+    pub(crate) rel_type: String,
+    pub(crate) target: String,
+    pub(crate) external: bool,
 }
 
 /// Shared deck-level media & chart registry during PPTX export (SHA-256 deduplicated).
-struct PackageEmitter {
-    next_media_num: u32,
-    next_chart_num: u32,
-    next_embed_num: u32,
-    embed_chart_workbooks: bool,
-    image_opt: ImageOptimizeOptions,
-    media_by_hash: HashMap<String, String>,     // sha256 -> ppt/media/imageN.ext
-    media_parts: BTreeMap<String, Vec<u8>>,     // ppt/media/imageN.ext -> bytes
-    media_exts: BTreeMap<String, String>,       // ext -> content_type
-    chart_parts: BTreeMap<String, Vec<u8>>,     // ppt/charts/chartN.xml -> bytes
-    chart_rels_parts: BTreeMap<String, Vec<u8>>, // ppt/charts/_rels/chartN.xml.rels -> bytes
-    embed_parts: BTreeMap<String, Vec<u8>>,     // ppt/embeddings/Microsoft_Excel_WorksheetN.xlsx -> bytes
-    slide_id_to_target: HashMap<String, String>, // IR slide.id -> slideN.xml
+pub(crate) struct PackageEmitter {
+    pub(crate) next_media_num: u32,
+    pub(crate) next_chart_num: u32,
+    pub(crate) next_embed_num: u32,
+    pub(crate) embed_chart_workbooks: bool,
+    pub(crate) image_opt: ImageOptimizeOptions,
+    pub(crate) media_by_hash: HashMap<String, String>, // sha256 -> ppt/media/imageN.ext
+    pub(crate) media_parts: BTreeMap<String, Vec<u8>>, // ppt/media/imageN.ext -> bytes
+    pub(crate) media_exts: BTreeMap<String, String>,   // ext -> content_type
+    pub(crate) chart_parts: BTreeMap<String, Vec<u8>>, // ppt/charts/chartN.xml -> bytes
+    pub(crate) chart_rels_parts: BTreeMap<String, Vec<u8>>, // ppt/charts/_rels/chartN.xml.rels -> bytes
+    pub(crate) embed_parts: BTreeMap<String, Vec<u8>>, // ppt/embeddings/Microsoft_Excel_WorksheetN.xlsx -> bytes
+    pub(crate) slide_id_to_target: HashMap<String, String>, // IR slide.id -> slideN.xml
 }
 
 impl PackageEmitter {
-    fn register_media(
+    pub(crate) fn new_for_edit(
+        existing_parts: &[String],
+        embed_chart_workbooks: bool,
+        image_opt: ImageOptimizeOptions,
+    ) -> Self {
+        Self {
+            next_media_num: max_media_number(existing_parts) + 1,
+            next_chart_num: max_numbered_part(existing_parts, "ppt/charts/chart", ".xml") + 1,
+            next_embed_num: max_numbered_part(
+                existing_parts,
+                "ppt/embeddings/Microsoft_Excel_Worksheet",
+                ".xlsx",
+            ) + 1,
+            embed_chart_workbooks,
+            image_opt,
+            media_by_hash: HashMap::new(),
+            media_parts: BTreeMap::new(),
+            media_exts: BTreeMap::new(),
+            chart_parts: BTreeMap::new(),
+            chart_rels_parts: BTreeMap::new(),
+            embed_parts: BTreeMap::new(),
+            slide_id_to_target: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn register_media(
         &mut self,
         bytes: Vec<u8>,
         ext: &str,
@@ -262,13 +288,13 @@ impl PackageEmitter {
     }
 }
 
-struct SlideRelBuilder {
+pub(crate) struct SlideRelBuilder {
     next_id: u32,
     rels: Vec<RelEntry>,
 }
 
 impl SlideRelBuilder {
-    fn new(layout_target: &str) -> Self {
+    pub(crate) fn new(layout_target: &str) -> Self {
         Self {
             next_id: 2,
             rels: vec![RelEntry {
@@ -280,7 +306,62 @@ impl SlideRelBuilder {
         }
     }
 
-    fn add(&mut self, rel_type: &str, target: String, external: bool) -> String {
+    pub(crate) fn from_existing_xml(rels_xml: &str) -> Result<Self, ExportError> {
+        let mut reader = Reader::from_str(rels_xml);
+        let mut rels = Vec::new();
+        let mut max_id = 0u32;
+        loop {
+            match reader.read_event()? {
+                Event::Empty(e) | Event::Start(e)
+                    if e.name().as_ref().ends_with("Relationship") =>
+                {
+                    let mut id = String::new();
+                    let mut rel_type = String::new();
+                    let mut target = String::new();
+                    let mut external = false;
+                    for a in e.attributes().flatten() {
+                        let Ok(val) = a.normalized_value(XmlVersion::Implicit1_0) else {
+                            continue;
+                        };
+                        match a.key.as_ref() {
+                            "Id" => {
+                                id = val.into_owned();
+                                if let Some(n) =
+                                    id.strip_prefix("rId").and_then(|s| s.parse::<u32>().ok())
+                                {
+                                    max_id = max_id.max(n);
+                                }
+                            }
+                            "Type" => rel_type = val.into_owned(),
+                            "Target" => target = val.into_owned(),
+                            "TargetMode" => external = val.eq_ignore_ascii_case("External"),
+                            _ => {}
+                        }
+                    }
+                    if !id.is_empty() && !rel_type.is_empty() {
+                        rels.push(RelEntry {
+                            id,
+                            rel_type,
+                            target,
+                            external,
+                        });
+                    }
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+        }
+        Ok(Self {
+            next_id: max_id + 1,
+            rels,
+        })
+    }
+
+    pub(crate) fn to_xml(&self) -> Result<Vec<u8>, ExportError> {
+        render_rels_xml(&self.rels)
+    }
+
+    pub(crate) fn add(&mut self, rel_type: &str, target: String, external: bool) -> String {
         if let Some(existing) = self
             .rels
             .iter()
@@ -327,8 +408,8 @@ pub fn export_pptx_to_bytes_with_assets(
             .iter()
             .any(|s| s.notes.as_deref().is_some_and(|n| !n.trim().is_empty()));
     let need_synth_notes_master = any_notes && existing_notes_master.is_none();
-    let notes_master_part = existing_notes_master
-        .unwrap_or_else(|| "ppt/notesMasters/notesMaster1.xml".to_string());
+    let notes_master_part =
+        existing_notes_master.unwrap_or_else(|| "ppt/notesMasters/notesMaster1.xml".to_string());
     // PowerPoint 16.0 rejects a notesMaster sharing ppt/theme/theme1.xml with slideMaster1.xml
     // (0x80070570), so allocate a dedicated theme part whenever we synthesize notesMaster1.xml.
     let synth_notes_theme: Option<(String, String, Vec<u8>)> = if need_synth_notes_master {
@@ -522,7 +603,11 @@ pub fn export_pptx_to_bytes_with_assets(
 
     let mut add_pres_rels: Vec<(&str, &str, &str)> = Vec::new();
     if let Some(ref nm_rid) = synth_notes_master_rid {
-        add_pres_rels.push((nm_rid.as_str(), REL_NOTES_MASTER, "notesMasters/notesMaster1.xml"));
+        add_pres_rels.push((
+            nm_rid.as_str(),
+            REL_NOTES_MASTER,
+            "notesMasters/notesMaster1.xml",
+        ));
     }
     for e in &new_entries {
         add_pres_rels.push((e.rid.as_str(), REL_SLIDE, e.rel_target.as_str()));
@@ -534,7 +619,10 @@ pub fn export_pptx_to_bytes_with_assets(
 
     let mut add_overrides: Vec<(String, &str)> = Vec::new();
     if need_synth_notes_master {
-        add_overrides.push(("/ppt/notesMasters/notesMaster1.xml".to_string(), CT_NOTES_MASTER));
+        add_overrides.push((
+            "/ppt/notesMasters/notesMaster1.xml".to_string(),
+            CT_NOTES_MASTER,
+        ));
     }
     if let Some((ref theme_part, _, _)) = synth_notes_theme {
         add_overrides.push((format!("/{theme_part}"), CT_THEME));
@@ -587,7 +675,8 @@ pub fn export_pptx_to_bytes_with_assets(
     for i in 0..archive.len() {
         let entry = archive.by_index_raw(i)?;
         let name = entry.name()?.into_owned();
-        if name.ends_with('/') || rewritten.contains(name.as_str()) || dropped_parts.contains(&name) {
+        if name.ends_with('/') || rewritten.contains(name.as_str()) || dropped_parts.contains(&name)
+        {
             continue;
         }
         drop(entry);
@@ -621,7 +710,8 @@ pub fn export_pptx_to_bytes_with_assets(
 
     // PNG/JPEG are already compressed; `Stored` avoids wasting CPU re-deflating binary images.
     for (part, bytes) in &emitter.media_parts {
-        let m_opts = if part.ends_with(".png") || part.ends_with(".jpg") || part.ends_with(".jpeg") {
+        let m_opts = if part.ends_with(".png") || part.ends_with(".jpg") || part.ends_with(".jpeg")
+        {
             stored_opts
         } else {
             file_opts
@@ -806,7 +896,12 @@ pub(crate) fn inspect_max_slide_id(xml: &str) -> Result<u32, quick_xml::Error> {
 pub(crate) fn max_numbered_part(parts: &[String], prefix: &str, suffix: &str) -> u32 {
     parts
         .iter()
-        .filter_map(|p| p.strip_prefix(prefix)?.strip_suffix(suffix)?.parse::<u32>().ok())
+        .filter_map(|p| {
+            p.strip_prefix(prefix)?
+                .strip_suffix(suffix)?
+                .parse::<u32>()
+                .ok()
+        })
         .max()
         .unwrap_or(0)
 }
@@ -912,14 +1007,15 @@ fn patch_presentation_xml(
         Ok(())
     };
 
-    let write_notes_master = |w: &mut Writer<Cursor<Vec<u8>>>, rid: &str| -> Result<(), ExportError> {
-        w.write_event(Event::Start(BytesStart::new("p:notesMasterIdLst")))?;
-        let mut nm = BytesStart::new("p:notesMasterId");
-        nm.push_attribute(("r:id", rid));
-        w.write_event(Event::Empty(nm))?;
-        w.write_event(Event::End(BytesEnd::new("p:notesMasterIdLst")))?;
-        Ok(())
-    };
+    let write_notes_master =
+        |w: &mut Writer<Cursor<Vec<u8>>>, rid: &str| -> Result<(), ExportError> {
+            w.write_event(Event::Start(BytesStart::new("p:notesMasterIdLst")))?;
+            let mut nm = BytesStart::new("p:notesMasterId");
+            nm.push_attribute(("r:id", rid));
+            w.write_event(Event::Empty(nm))?;
+            w.write_event(Event::End(BytesEnd::new("p:notesMasterIdLst")))?;
+            Ok(())
+        };
 
     let build_sld_sz = || {
         let mut sz = BytesStart::new("p:sldSz");
@@ -1156,7 +1252,11 @@ fn override_part_name(e: &BytesStart<'_>) -> Option<String> {
 
 fn render_rels_xml(rels: &[RelEntry]) -> Result<Vec<u8>, ExportError> {
     let mut w = Writer::new(Cursor::new(Vec::new()));
-    w.write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), Some("yes"))))?;
+    w.write_event(Event::Decl(BytesDecl::new(
+        "1.0",
+        Some("UTF-8"),
+        Some("yes"),
+    )))?;
     let mut root = BytesStart::new("Relationships");
     root.push_attribute(("xmlns", NS_REL));
     w.write_event(Event::Start(root))?;
@@ -1176,6 +1276,107 @@ fn render_rels_xml(rels: &[RelEntry]) -> Result<Vec<u8>, ExportError> {
     Ok(w.into_inner().into_inner())
 }
 
+pub(crate) fn render_nodes_fragment_ooxml(
+    nodes: &[ResolvedNode],
+    connectors: &[ResolvedConnector],
+    deck: &ResolvedDeck,
+    assets: &AssetStore,
+    emitter: &mut PackageEmitter,
+    rels: &mut SlideRelBuilder,
+    next_id: &mut u32,
+) -> Result<(String, Vec<u32>), ExportError> {
+    let mut w = Writer::new(Cursor::new(Vec::new()));
+    let mut created_ids = Vec::new();
+    let mut items: Vec<(i32, u8, usize)> = Vec::with_capacity(nodes.len() + connectors.len());
+    for (i, n) in nodes.iter().enumerate() {
+        items.push((n.z_index, 0, i));
+    }
+    for (i, c) in connectors.iter().enumerate() {
+        items.push((c.z_index, 1, i));
+    }
+    items.sort_by_key(|&(z, kind, idx)| (z, kind, idx));
+    for (_, kind, idx) in items {
+        let before_id = *next_id;
+        if kind == 0 {
+            let chart_th;
+            let eff_chart_th = if matches!(nodes[idx].content, ResolvedContent::ChartSlot { .. }) {
+                chart_th = chart_theme_for_node(&deck.theme, None, nodes, idx);
+                &chart_th
+            } else {
+                &deck.theme
+            };
+            write_node_ooxml(
+                &mut w,
+                &nodes[idx],
+                deck,
+                eff_chart_th,
+                assets,
+                emitter,
+                rels,
+                next_id,
+            )?;
+        } else {
+            write_connector_ooxml(&mut w, &connectors[idx], deck, emitter, rels, next_id)?;
+        }
+        for id in before_id..*next_id {
+            created_ids.push(id);
+        }
+    }
+    let frag = String::from_utf8(w.into_inner().into_inner())
+        .map_err(|e| ExportError::Utf8("render_nodes_fragment_ooxml".to_string(), e))?;
+    Ok((frag, created_ids))
+}
+
+pub(crate) fn render_slide_xml_for_edit(
+    slide: &ResolvedSlide,
+    deck: &ResolvedDeck,
+    assets: &AssetStore,
+    emitter: &mut PackageEmitter,
+    rels: &mut SlideRelBuilder,
+) -> Result<Vec<u8>, ExportError> {
+    render_slide_xml(slide, deck, assets, emitter, rels)
+}
+
+pub(crate) fn render_notes_xml_for_edit(text: &str, locale: &str) -> Result<Vec<u8>, ExportError> {
+    render_notes_xml(text, locale)
+}
+
+pub(crate) fn minimal_notes_master_xml_for_edit() -> String {
+    minimal_notes_master_xml()
+}
+
+pub(crate) fn minimal_theme_xml_for_edit(deck: &ResolvedDeck) -> String {
+    minimal_theme_xml(deck)
+}
+
+pub(crate) fn write_fill_fragment(fill: &Fill, opacity: f32) -> Result<String, ExportError> {
+    let mut w = Writer::new(Cursor::new(Vec::new()));
+    write_fill(&mut w, fill, opacity)?;
+    String::from_utf8(w.into_inner().into_inner())
+        .map_err(|e| ExportError::Utf8("write_fill_fragment".to_string(), e))
+}
+
+pub(crate) fn write_line_fragment(
+    color: Rgba,
+    width_pt: f32,
+    dashed: bool,
+) -> Result<String, ExportError> {
+    let mut w = Writer::new(Cursor::new(Vec::new()));
+    write_line(&mut w, "a:ln", color, width_pt, dashed)?;
+    String::from_utf8(w.into_inner().into_inner())
+        .map_err(|e| ExportError::Utf8("write_line_fragment".to_string(), e))
+}
+
+pub(crate) fn write_shadow_effect_fragment(
+    shadow: &Shadow,
+    opacity: f32,
+) -> Result<String, ExportError> {
+    let mut w = Writer::new(Cursor::new(Vec::new()));
+    write_outer_shadow(&mut w, shadow, opacity)?;
+    String::from_utf8(w.into_inner().into_inner())
+        .map_err(|e| ExportError::Utf8("write_shadow_effect_fragment".to_string(), e))
+}
+
 fn render_slide_xml(
     slide: &ResolvedSlide,
     deck: &ResolvedDeck,
@@ -1184,7 +1385,11 @@ fn render_slide_xml(
     rels: &mut SlideRelBuilder,
 ) -> Result<Vec<u8>, ExportError> {
     let mut w = Writer::new(Cursor::new(Vec::new()));
-    w.write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), Some("yes"))))?;
+    w.write_event(Event::Decl(BytesDecl::new(
+        "1.0",
+        Some("UTF-8"),
+        Some("yes"),
+    )))?;
 
     let mut sld = BytesStart::new("p:sld");
     sld.push_attribute(("xmlns:a", NS_A));
@@ -1218,7 +1423,15 @@ fn render_slide_xml(
         let pid = next_shape_id;
         next_shape_id += 1;
         let canvas_rect = Rect::new(0.0, 0.0, deck.canvas.width_pt, deck.canvas.height_pt);
-        write_pattern_overlay_shape_ooxml(&mut w, pid, "slide-pattern", canvas_rect, 0.0, pat, 1.0)?;
+        write_pattern_overlay_shape_ooxml(
+            &mut w,
+            pid,
+            "slide-pattern",
+            canvas_rect,
+            0.0,
+            pat,
+            1.0,
+        )?;
     }
     let mut items: Vec<(i32, u8, usize)> =
         Vec::with_capacity(slide.nodes.len() + slide.connectors.len());
@@ -1231,10 +1444,24 @@ fn render_slide_xml(
     items.sort_by_key(|&(z, kind, idx)| (z, kind, idx));
     for (_, kind, idx) in items {
         if kind == 0 {
+            let chart_th;
+            let eff_chart_th =
+                if matches!(slide.nodes[idx].content, ResolvedContent::ChartSlot { .. }) {
+                    chart_th = chart_theme_for_node(
+                        &deck.theme,
+                        Some(&slide.background),
+                        &slide.nodes,
+                        idx,
+                    );
+                    &chart_th
+                } else {
+                    &deck.theme
+                };
             write_node_ooxml(
                 &mut w,
                 &slide.nodes[idx],
                 deck,
+                eff_chart_th,
                 assets,
                 emitter,
                 rels,
@@ -1294,47 +1521,24 @@ fn render_slide_xml(
 }
 
 fn fill_is_dark(fill: &Fill) -> bool {
-    match fill {
-        Fill::Solid(c) => c.to_rgba_lossy().relative_luminance() < 0.25,
-        Fill::Gradient(g) => {
-            if g.gradient.stops.is_empty() {
-                return false;
-            }
-            let sum: f32 = g
-                .gradient
-                .stops
-                .iter()
-                .map(|s| s.color.to_rgba_lossy().relative_luminance())
-                .sum();
-            let avg = sum / g.gradient.stops.len() as f32;
-            let max_l = g
-                .gradient
-                .stops
-                .iter()
-                .map(|s| s.color.to_rgba_lossy().relative_luminance())
-                .fold(0.0f32, f32::max);
-            avg < 0.22 && max_l < 0.35
-        }
-        Fill::Radial(r) => {
-            if r.radial.stops.is_empty() {
-                return false;
-            }
-            let sum: f32 = r
-                .radial
-                .stops
-                .iter()
-                .map(|s| s.color.to_rgba_lossy().relative_luminance())
-                .sum();
-            let avg = sum / r.radial.stops.len() as f32;
-            let max_l = r
-                .radial
-                .stops
-                .iter()
-                .map(|s| s.color.to_rgba_lossy().relative_luminance())
-                .fold(0.0f32, f32::max);
-            avg < 0.22 && max_l < 0.35
-        }
+    let stops = match fill {
+        Fill::Solid(c) => return c.to_rgba_lossy().relative_luminance() < 0.25,
+        Fill::Gradient(g) => &g.gradient.stops,
+        Fill::Radial(r) => &r.radial.stops,
+    };
+    if stops.is_empty() {
+        return false;
     }
+    let sum: f32 = stops
+        .iter()
+        .map(|s| s.color.to_rgba_lossy().relative_luminance())
+        .sum();
+    let avg = sum / stops.len() as f32;
+    let max_l = stops
+        .iter()
+        .map(|s| s.color.to_rgba_lossy().relative_luminance())
+        .fold(0.0f32, f32::max);
+    avg < 0.22 && max_l < 0.35
 }
 
 fn slide_needs_light_hlink(slide: &ResolvedSlide) -> bool {
@@ -1431,6 +1635,7 @@ fn write_node_ooxml<W: Write>(
     w: &mut Writer<W>,
     node: &ResolvedNode,
     deck: &ResolvedDeck,
+    chart_theme: &crate::ir::Theme,
     assets: &AssetStore,
     emitter: &mut PackageEmitter,
     rels: &mut SlideRelBuilder,
@@ -1573,7 +1778,11 @@ fn write_node_ooxml<W: Write>(
                 .with_opacity(opacity);
             write_tx_body_start(w, node.style.padding, style.wrap, style.valign)?;
             for (i, item) in items.iter().enumerate() {
-                let spc_aft = if i + 1 < items.len() { *item_gap_pt } else { 0.0 };
+                let spc_aft = if i + 1 < items.len() {
+                    *item_gap_pt
+                } else {
+                    0.0
+                };
                 let eff_marker = item.marker_override().unwrap_or(*marker);
                 let lvl = item.level();
                 let runs = item.runs();
@@ -1739,7 +1948,7 @@ fn write_node_ooxml<W: Write>(
                     title,
                     *chart_kind,
                     chart_data,
-                    &deck.theme,
+                    chart_theme,
                 );
                 for (oi, ov) in overlays.iter().enumerate() {
                     if let ChartOverlayShape::Band {
@@ -1805,7 +2014,7 @@ fn write_node_ooxml<W: Write>(
                     title,
                     *chart_kind,
                     chart_data,
-                    &deck.theme,
+                    chart_theme,
                     &deck.locale,
                     node.content_rect,
                 )?;
@@ -1886,12 +2095,7 @@ fn write_node_ooxml<W: Write>(
                             } else {
                                 VerticalAlign::Bottom
                             };
-                            write_tx_body_start(
-                                w,
-                                Edges::uniform(0.0),
-                                TextWrap::None,
-                                ts.valign,
-                            )?;
+                            write_tx_body_start(w, Edges::uniform(0.0), TextWrap::None, ts.valign)?;
                             write_paragraph(
                                 w,
                                 &txt,
@@ -1980,7 +2184,8 @@ fn write_node_ooxml<W: Write>(
                     .get(key)
                     .map(|a| (a.width_px, a.height_px))
                     .unwrap_or((1, 1));
-                let (uv, draw_rect) = compute_fit_rects(iw, ih, node.content_rect, ImageFit::Contain);
+                let (uv, draw_rect) =
+                    compute_fit_rects(iw, ih, node.content_rect, ImageFit::Contain);
                 write_picture_ooxml(
                     w,
                     id,
@@ -2052,7 +2257,11 @@ fn write_node_ooxml<W: Write>(
                 None
             };
             let effective_stroke = node.style.stroke.as_ref().or(fallback_line_stroke.as_ref());
-            let effective_fill = if is_brace { None } else { node.style.fill.as_ref() };
+            let effective_fill = if is_brace {
+                None
+            } else {
+                node.style.fill.as_ref()
+            };
             write_shape_open(
                 w,
                 id,
@@ -2140,7 +2349,11 @@ fn write_node_ooxml<W: Write>(
                 None,
                 false,
                 edge_rect,
-                if is_h { DecorShape::LineH } else { DecorShape::LineV },
+                if is_h {
+                    DecorShape::LineH
+                } else {
+                    DecorShape::LineV
+                },
                 0.0,
                 0.0,
                 None,
@@ -2352,13 +2565,25 @@ fn write_pattern_overlay_shape_ooxml<W: Write>(
 ) -> Result<(), ExportError> {
     let (prst, fg_hex, alpha_scale) = match pattern {
         SurfacePattern::DotGrid { color, .. } => ("pct5", color, 0.75f32),
-        SurfacePattern::LineGrid { spacing_pt, color, .. } => (
-            if *spacing_pt >= 24.0 { "lgGrid" } else { "smGrid" },
+        SurfacePattern::LineGrid {
+            spacing_pt, color, ..
+        } => (
+            if *spacing_pt >= 24.0 {
+                "lgGrid"
+            } else {
+                "smGrid"
+            },
             color,
             0.70f32,
         ),
-        SurfacePattern::CrossGrid { spacing_pt, color, .. } => (
-            if *spacing_pt >= 24.0 { "lgGrid" } else { "smGrid" },
+        SurfacePattern::CrossGrid {
+            spacing_pt, color, ..
+        } => (
+            if *spacing_pt >= 24.0 {
+                "lgGrid"
+            } else {
+                "smGrid"
+            },
             color,
             0.40f32,
         ),
@@ -2756,7 +2981,12 @@ fn write_connector_ooxml<W: Write>(
             None,
             1.0,
         )?;
-        write_tx_body_start(w, Edges::uniform(1.0), label.style.wrap, VerticalAlign::Middle)?;
+        write_tx_body_start(
+            w,
+            Edges::uniform(1.0),
+            label.style.wrap,
+            VerticalAlign::Middle,
+        )?;
         write_paragraph(
             w,
             &label.text,
@@ -2855,7 +3085,11 @@ fn write_outer_shadow<W: Write>(
     let blur = pt_to_emu(sh.blur_pt.max(0.0)).to_string();
     let dist_pt = (sh.offset_x_pt * sh.offset_x_pt + sh.offset_y_pt * sh.offset_y_pt).sqrt();
     let dist = pt_to_emu(dist_pt).to_string();
-    let dir_deg = sh.offset_y_pt.atan2(sh.offset_x_pt).to_degrees().rem_euclid(360.0);
+    let dir_deg = sh
+        .offset_y_pt
+        .atan2(sh.offset_x_pt)
+        .to_degrees()
+        .rem_euclid(360.0);
     let dir = (dir_deg * 60_000.0).round() as i64;
     let dir_s = dir.to_string();
     os.push_attribute(("blurRad", blur.as_str()));
@@ -3272,7 +3506,10 @@ fn write_table_ooxml<W: Write>(
     write_xfrm(w, "p:xfrm", rect, 0.0)?;
     w.write_event(Event::Start(BytesStart::new("a:graphic")))?;
     let mut gd = BytesStart::new("a:graphicData");
-    gd.push_attribute(("uri", "http://schemas.openxmlformats.org/drawingml/2006/table"));
+    gd.push_attribute((
+        "uri",
+        "http://schemas.openxmlformats.org/drawingml/2006/table",
+    ));
     w.write_event(Event::Start(gd))?;
     w.write_event(Event::Start(BytesStart::new("a:tbl")))?;
 
@@ -3380,7 +3617,15 @@ fn write_table_ooxml<W: Write>(
                     .and_then(|o| o.color.as_ref())
                     .map(|col| col.to_rgba_lossy().with_opacity(opacity))
                     .unwrap_or(base_c_fg);
-                (c.text.as_str(), c.col_span, c.row_span, c.h_merge, c.v_merge, st, fg)
+                (
+                    c.text.as_str(),
+                    c.col_span,
+                    c.row_span,
+                    c.h_merge,
+                    c.v_merge,
+                    st,
+                    fg,
+                )
             } else {
                 let mut st = cell_style.clone();
                 if let Some(&al) = col_aligns.get(ci) {
@@ -3467,7 +3712,22 @@ fn write_tc<W: Write>(
     w.write_event(Event::Empty(bp))?;
     w.write_event(Event::Empty(BytesStart::new("a:lstStyle")))?;
     for line in txt.split('\n') {
-        write_paragraph(w, line, &[], style, fg, deck, latin_font, ea_font, None, 0, 0.0, 0.0, emitter, rels)?;
+        write_paragraph(
+            w,
+            line,
+            &[],
+            style,
+            fg,
+            deck,
+            latin_font,
+            ea_font,
+            None,
+            0,
+            0.0,
+            0.0,
+            emitter,
+            rels,
+        )?;
     }
     w.write_event(Event::End(BytesEnd::new("a:txBody")))?;
 
@@ -3593,7 +3853,11 @@ fn write_cxcy<W: Write>(w: &mut Writer<W>, tag: &str, cx: i64, cy: i64) -> Resul
 
 fn render_notes_xml(text: &str, locale: &str) -> Result<Vec<u8>, ExportError> {
     let mut w = Writer::new(Cursor::new(Vec::new()));
-    w.write_event(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), Some("yes"))))?;
+    w.write_event(Event::Decl(BytesDecl::new(
+        "1.0",
+        Some("UTF-8"),
+        Some("yes"),
+    )))?;
     let mut root = BytesStart::new("p:notes");
     root.push_attribute(("xmlns:a", NS_A));
     root.push_attribute(("xmlns:r", NS_R));
