@@ -7,7 +7,7 @@
 [![npm](https://img.shields.io/npm/v/rust-pptx.svg)](https://www.npmjs.com/package/rust-pptx)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#1-install-or-run)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbid-brightgreen.svg)](Cargo.toml)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE-MIT)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-13%20tools%20built--in-6366f1.svg)](#mcp-server-claude-desktop--cursor)
 [![rust-pptx MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/feedseawave/rust-pptx/badges/score.svg)](https://glama.ai/mcp/servers/feedseawave/rust-pptx)
 
@@ -256,4 +256,4 @@ All 5 source JSONs live in `examples/` and pass `--strict --fail-on-critique` wi
 
 ## License
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+Licensed under the [MIT License](LICENSE).

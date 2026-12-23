@@ -136,7 +136,7 @@ jobs:
           STAGE="rust-pptx-${GITHUB_REF_NAME}-${{ matrix.target }}"
           mkdir -p "$STAGE"
           cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "$STAGE/"
-          cp README.md LICENSE-MIT LICENSE-APACHE "$STAGE/"
+          cp README.md LICENSE "$STAGE/"
           tar -czf "${STAGE}.tar.gz" "$STAGE"
 
       - name: Package (Windows)
@@ -146,7 +146,7 @@ jobs:
           $stage = "rust-pptx-$env:GITHUB_REF_NAME-${{ matrix.target }}"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target\${{ matrix.target }}\release\${{ matrix.bin }}" $stage
-          Copy-Item README.md, LICENSE-MIT, LICENSE-APACHE $stage
+          Copy-Item README.md, LICENSE $stage
           Compress-Archive -Path $stage -DestinationPath "$stage.zip" -Force
 
       - uses: actions/upload-artifact@v4

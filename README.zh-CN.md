@@ -7,7 +7,7 @@
 [![npm](https://img.shields.io/npm/v/rust-pptx.svg)](https://www.npmjs.com/package/rust-pptx)
 [![Rust 1.89+](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#1-安装或一键运行)
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbid-brightgreen.svg)](Cargo.toml)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE-MIT)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MCP Ready](https://img.shields.io/badge/MCP-内置%2013%20个工具-6366f1.svg)](#mcp-服务接入claude-desktop--cursor)
 [![rust-pptx MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/feedseawave/rust-pptx/badges/score.svg)](https://glama.ai/mcp/servers/feedseawave/rust-pptx)
 
@@ -212,4 +212,4 @@ rust-pptx validate slim.pptx --critique --strict --system-fonts
 
 ## 开源协议
 
-采用 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE) 双许可协议，可任选其一使用。
+采用 [MIT 开源协议](LICENSE)。

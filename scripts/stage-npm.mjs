@@ -132,8 +132,7 @@ function findFileRecursive(dir, fileName) {
 
 function copyLicenseAndReadme(destDir, readmeContent) {
   fs.writeFileSync(path.join(destDir, "README.md"), readmeContent, "utf8");
-  fs.copyFileSync(path.join(REPO_ROOT, "LICENSE-MIT"), path.join(destDir, "LICENSE-MIT"));
-  fs.copyFileSync(path.join(REPO_ROOT, "LICENSE-APACHE"), path.join(destDir, "LICENSE-APACHE"));
+  fs.copyFileSync(path.join(REPO_ROOT, "LICENSE"), path.join(destDir, "LICENSE"));
 }
 
 function main() {
@@ -179,7 +178,7 @@ function main() {
       '](https://github.com/feedseawave/rust-pptx/releases)'
     )
     .replace(
-      /\]\((Cargo\.toml|LICENSE-MIT|LICENSE-APACHE|README\.zh-CN\.md)\)/g,
+      /\]\((Cargo\.toml|LICENSE|README\.zh-CN\.md)\)/g,
       '](https://github.com/feedseawave/rust-pptx/blob/main/$1)'
     );
 
@@ -199,7 +198,7 @@ function main() {
       name: p.pkg,
       version: args.version,
       description: `Prebuilt ${p.os}-${p.cpu} binary for rust-pptx.`,
-      license: "MIT OR Apache-2.0",
+      license: "MIT",
       repository: {
         type: "git",
         url: "git+https://github.com/feedseawave/rust-pptx.git",
@@ -207,7 +206,7 @@ function main() {
       homepage: "https://github.com/feedseawave/rust-pptx#readme",
       os: [p.os],
       cpu: [p.cpu],
-      files: ["bin/", "README.md", "LICENSE-MIT", "LICENSE-APACHE"],
+      files: ["bin/", "README.md", "LICENSE"],
       preferUnplugged: true,
     };
     fs.writeFileSync(

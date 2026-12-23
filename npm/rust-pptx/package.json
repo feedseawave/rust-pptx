@@ -3,7 +3,7 @@
   "version": "1.0.2",
   "mcpName": "io.github.feedseawave/rust-pptx",
   "description": "Single-binary Rust layout, self-critique, surgical OOXML editor, and export engine for native PPTX, SVG, PNG, and searchable PDF (with built-in MCP server).",
-  "license": "MIT OR Apache-2.0",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/feedseawave/rust-pptx.git",
@@ -31,8 +31,7 @@
   "files": [
     "bin/",
     "README.md",
-    "LICENSE-MIT",
-    "LICENSE-APACHE"
+    "LICENSE"
   ],
   "engines": {
     "node": ">=16.0.0"
