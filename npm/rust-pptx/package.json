@@ -1,6 +1,7 @@
 {
   "name": "rust-pptx",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "mcpName": "io.github.feedseawave/rust-pptx",
   "description": "Single-binary Rust layout, self-critique, surgical OOXML editor, and export engine for native PPTX, SVG, PNG, and searchable PDF (with built-in MCP server).",
   "license": "MIT OR Apache-2.0",
   "repository": {
@@ -37,10 +38,10 @@
     "node": ">=16.0.0"
   },
   "optionalDependencies": {
-    "@feedseawave/rust-pptx-darwin-arm64": "1.0.0",
-    "@feedseawave/rust-pptx-darwin-x64": "1.0.0",
-    "@feedseawave/rust-pptx-linux-arm64": "1.0.0",
-    "@feedseawave/rust-pptx-linux-x64": "1.0.0",
-    "@feedseawave/rust-pptx-win32-x64": "1.0.0"
+    "@feedseawave/rust-pptx-darwin-arm64": "1.0.1",
+    "@feedseawave/rust-pptx-darwin-x64": "1.0.1",
+    "@feedseawave/rust-pptx-linux-arm64": "1.0.1",
+    "@feedseawave/rust-pptx-linux-x64": "1.0.1",
+    "@feedseawave/rust-pptx-win32-x64": "1.0.1"
   }
 }

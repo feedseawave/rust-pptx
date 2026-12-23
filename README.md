@@ -9,6 +9,7 @@
 [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbid-brightgreen.svg)](Cargo.toml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![MCP Ready](https://img.shields.io/badge/MCP-13%20tools%20built--in-6366f1.svg)](#mcp-server-claude-desktop--cursor)
+[![rust-pptx MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/feedseawave/rust-pptx/badges/score.svg)](https://glama.ai/mcp/servers/feedseawave/rust-pptx)
 
 ---
 

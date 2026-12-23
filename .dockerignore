@@ -1,0 +1,16 @@
+.git
+.github
+target
+out
+docs
+examples
+fuzz
+npm
+scripts
+skills
+tests
+ROADMAP.md
+*.pptx
+*.png
+*.pdf
+*.svg
