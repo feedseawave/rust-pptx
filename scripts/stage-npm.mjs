@@ -33,7 +33,7 @@ const PLATFORMS = [
   {
     dir: "rust-pptx-linux-arm64",
     pkg: "@feedseawave/rust-pptx-linux-arm64",
-    target: "aarch64-unknown-linux-gnu",
+    target: "aarch64-unknown-linux-musl",
     os: "linux",
     cpu: "arm64",
     bin: "rust-pptx",
@@ -42,7 +42,7 @@ const PLATFORMS = [
   {
     dir: "rust-pptx-linux-x64",
     pkg: "@feedseawave/rust-pptx-linux-x64",
-    target: "x86_64-unknown-linux-gnu",
+    target: "x86_64-unknown-linux-musl",
     os: "linux",
     cpu: "x64",
     bin: "rust-pptx",
