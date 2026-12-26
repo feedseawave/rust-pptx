@@ -31,7 +31,7 @@ pdf = ["dep:krilla"]
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
-fontdb = { version = "0.23", default-features = false, features = ["std", "memmap"] }
+fontdb = { version = "0.24", default-features = false, features = ["std", "memmap"] }
 gif = "0.14"
 image-webp = "0.2"
 jpeg-encoder = "0.7"
