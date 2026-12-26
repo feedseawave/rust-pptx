@@ -158,7 +158,7 @@ pub fn scan_archive_names<R: Read + Seek>(
     Ok(names)
 }
 
-fn is_windows_reserved_name(seg: &str) -> bool {
+pub(crate) fn is_windows_reserved_name(seg: &str) -> bool {
     let stem = seg
         .split('.')
         .next()

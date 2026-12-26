@@ -15,15 +15,17 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   publish-npm:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           registry-url: "https://registry.npmjs.org"
@@ -31,15 +33,17 @@ jobs:
       - name: Download release archives & verify SHA-256
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
         run: |
           mkdir -p dist
-          gh release download "${{ inputs.tag }}" --dir dist --clobber
+          gh release download "$TAG" --dir dist --clobber
           (cd dist && sha256sum -c SHA256SUMS.txt)
 
-      - name: Stage npm packages (wrapper + 4 platform binaries)
+      - name: Stage npm packages (wrapper + 5 platform binaries)
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          VER="${{ inputs.tag }}"
-          VER="${VER#v}"
+          VER="${TAG#v}"
           node scripts/stage-npm.mjs --version "$VER" --archives-dir dist --out-dir dist-npm
 
       - name: Smoke-test packed npm wrapper + linux-x64 binary
@@ -54,9 +58,14 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TRUSTED: ${{ vars.NPM_TRUSTED_PUBLISHING }}
+          TAG: ${{ inputs.tag }}
         run: |
-          VER="${{ inputs.tag }}"
-          VER="${VER#v}"
+          if [ -z "$NODE_AUTH_TOKEN" ] && [ "$NPM_TRUSTED" != "true" ]; then
+            echo "Skipping npm publish: configure secret NPM_TOKEN or repository variable NPM_TRUSTED_PUBLISHING=true."
+            exit 0
+          fi
+          VER="${TAG#v}"
           for ENTRY in \
             "rust-pptx-darwin-arm64:@feedseawave/rust-pptx-darwin-arm64" \
             "rust-pptx-darwin-x64:@feedseawave/rust-pptx-darwin-x64" \

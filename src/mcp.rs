@@ -24,7 +24,9 @@ use crate::pipeline::{LoopOptions, run_pipeline_with_assets};
 use crate::render_png::{
     RenderOptions, ThumbnailOptions, render_deck_pngs, render_slide_pixmap, render_thumbnail_grid,
 };
-use crate::security::{MAX_XML_PART_BYTES, read_file_bounded, write_file_atomic};
+use crate::security::{
+    MAX_XML_PART_BYTES, is_windows_reserved_name, read_file_bounded, write_file_atomic,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -492,7 +494,24 @@ struct FontOverrides {
     system_fonts: Option<bool>,
 }
 
+fn reject_windows_reserved_components(path: &Path) -> Result<(), String> {
+    for comp in path.components() {
+        if let Component::Normal(seg) = comp
+            && let Some(s) = seg.to_str()
+            && is_windows_reserved_name(s)
+        {
+            return Err(format!(
+                "path '{}' contains a reserved Windows device name ('{}')",
+                path.display(),
+                s
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn confine_path(raw: &Path, root: Option<&Path>) -> Result<PathBuf, String> {
+    reject_windows_reserved_components(raw)?;
     let Some(root) = root else {
         return Ok(raw.to_path_buf());
     };
@@ -1498,4 +1517,27 @@ fn export_pdf_slide_mcp(
     _image_quality: u8,
 ) -> ToolResult<Value> {
     Err("PDF export requires the `pdf` feature (enabled by default)".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::confine_path;
+    use std::path::Path;
+
+    #[test]
+    fn confine_path_rejects_windows_reserved_device_names() {
+        let root = std::env::temp_dir();
+        for bad in ["CON", "nul", "PRN.pptx", "sub/COM1.png", "a/LPT9.pdf"] {
+            assert!(
+                confine_path(Path::new(bad), None).is_err(),
+                "expected '{bad}' to be rejected without root"
+            );
+            assert!(
+                confine_path(Path::new(bad), Some(&root)).is_err(),
+                "expected '{bad}' to be rejected with root"
+            );
+        }
+        assert!(confine_path(Path::new("out/report.pptx"), None).is_ok());
+        assert!(confine_path(Path::new("report.pptx"), Some(&root)).is_ok());
+    }
 }

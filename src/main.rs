@@ -1,3 +1,8 @@
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
+
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use rust_pptx::assets::AssetStore;
 use rust_pptx::critique::{
