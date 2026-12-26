@@ -23,12 +23,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
-          registry-url: "https://registry.npmjs.org"
+          node-version: 24
 
       - name: Download release archives & verify SHA-256
         env:
@@ -54,17 +53,17 @@ jobs:
           (cd smoke-dir && npm init -y >/dev/null && npm install --no-audit --no-fund "../dist-npm/rust-pptx-linux-x64/$PLAT_TGZ" "../dist-npm/rust-pptx/$MAIN_TGZ")
           node scripts/smoke-npm.mjs --launcher smoke-dir/node_modules/rust-pptx/bin/rust-pptx.js
 
-      - name: Publish packages to npm
+      - name: Publish packages to npm (OIDC Trusted Publishing)
         if: ${{ !inputs.dry_run }}
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_TRUSTED: ${{ vars.NPM_TRUSTED_PUBLISHING }}
           TAG: ${{ inputs.tag }}
         run: |
-          if [ -z "$NODE_AUTH_TOKEN" ] && [ "$NPM_TRUSTED" != "true" ]; then
-            echo "Skipping npm publish: configure secret NPM_TOKEN or repository variable NPM_TRUSTED_PUBLISHING=true."
+          if [ "$NPM_TRUSTED" != "true" ]; then
+            echo "Skipping npm publish: set repository variable NPM_TRUSTED_PUBLISHING=true."
             exit 0
           fi
+          npm --version
           VER="${TAG#v}"
           for ENTRY in \
             "rust-pptx-darwin-arm64:@feedseawave/rust-pptx-darwin-arm64" \

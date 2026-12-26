@@ -3,7 +3,7 @@
   "name": "io.github.feedseawave/rust-pptx",
   "title": "rust-pptx",
   "description": "Pure-Rust PPTX layout, self-critique, surgical OOXML editor & PPTX/SVG/PNG/PDF export (no Office).",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "websiteUrl": "https://github.com/feedseawave/rust-pptx",
   "repository": {
     "url": "https://github.com/feedseawave/rust-pptx",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "rust-pptx",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
